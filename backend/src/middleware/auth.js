@@ -15,7 +15,7 @@ async function requireAuth(req, res, next) {
 
   try {
     const payload = jwt.verify(token, process.env.JWT_SECRET);
-    const session = await sessionModel.findActive(payload.jti);
+    const session = await sessionModel.touchActive(payload.jti); // also enforces the idle timeout (#295)
 
     if (!session) {
       return res.status(401).json({ error: 'Not authenticated' });

@@ -42,7 +42,27 @@ src/
 
 ## Status
 
-This is a framework only — routes, middleware, and schema are wired up, but
-controller/model/service bodies are stubs (`501 Not implemented` / thrown
-errors) with `TODO` comments pointing at the relevant `docs/sprint-log.md`
-task IDs. Fill them in story by story.
+Every route is implemented (no more `501` stubs). Sprint 2 added migration
+`008_sprint2.sql`. Apply it once to the shared database:
+
+```
+node scripts/apply-migration.js 008_sprint2.sql
+```
+
+It adds a database rule that blocks overlapping appointments for a provider,
+the session inactivity timeout, email verification tokens, and the
+`schedule_events` trigger behind live booking alerts. It is safe to re-run,
+and it marks every existing account as email-verified so nobody is locked out.
+
+Demo logins (after `npm run seed:demo -- --reset`, password `CareDemo2026!`):
+`demo.nurse`, `demo.data`, `demo.patient`, `demo.receptionist`,
+`demo.manager` (Process Manager), `dr.patel`, `dr.okafor`, `jordan.reyes` (PA),
+all `@example.com`.
+
+New optional env vars:
+
+| Variable | Default | What it does |
+|---|---|---|
+| `SESSION_IDLE_MINUTES` | `30` | Log out after this much inactivity |
+| `REQUIRE_EMAIL_VERIFICATION` | on only if `SMTP_HOST` is set | Patients must confirm their email before logging in |
+| `SURVEY_SUMMARY_SCHEDULER` | on | `off` disables the Monday survey summary email |

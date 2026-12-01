@@ -4,6 +4,8 @@ const crypto = require('crypto');
 const accountModel = require('../models/account.model');
 const sessionModel = require('../models/session.model');
 const passwordResetModel = require('../models/passwordReset.model');
+const emailVerificationModel = require('../models/emailVerification.model');
+const { siteUrl } = require('../services/emailTemplate');
 const emailService = require('../services/email.service');
 const { ROLES } = require('../config/roles');
 const { parseDurationMs } = require('../utils/duration');
@@ -13,6 +15,24 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 const BCRYPT_ROUNDS = 10;
 const RESET_TOKEN_MINUTES = 60;
+const VERIFY_TOKEN_HOURS = 24;
+
+// Email verification (sprint log #289). Enforced at login only when emails can
+// actually arrive (SMTP configured), so a deploy without email never locks
+// new patients out. REQUIRE_EMAIL_VERIFICATION=true|false overrides that.
+const verificationRequired = () => (process.env.REQUIRE_EMAIL_VERIFICATION
+  ? process.env.REQUIRE_EMAIL_VERIFICATION === 'true'
+  : Boolean(process.env.SMTP_HOST));
+
+async function sendVerification(account) {
+  const token = crypto.randomBytes(32).toString('hex');
+  await emailVerificationModel.create(account.id, sha256(token), new Date(Date.now() + VERIFY_TOKEN_HOURS * 3_600_000));
+  try {
+    await emailService.sendEmailVerification(account.email, `${siteUrl()}/pages/verify-email.html?token=${token}`);
+  } catch (e) {
+    console.error('Verification email failed to send');
+  }
+}
 const sha256 = (value) => crypto.createHash('sha256').update(value).digest('hex');
 
 // Public patient sign-up (sprint log #286-288, #290).
@@ -51,7 +71,11 @@ async function register(req, res, next) {
       if (e.code === '23505') return duplicate(); // two sign-ups with the same email at once
       throw e;
     }
-    res.status(201).json({ account: { id: account.id, email: account.email, role: account.role, name: account.name } });
+    await sendVerification(account);
+    res.status(201).json({
+      account: { id: account.id, email: account.email, role: account.role, name: account.name },
+      verificationRequired: verificationRequired(),
+    });
   } catch (err) {
     next(err);
   }
@@ -75,6 +99,13 @@ async function login(req, res, next) {
     const passwordMatches = await bcrypt.compare(password, account.password_hash);
     if (!passwordMatches) {
       return invalidCredentials();
+    }
+    // Only said after a correct password, so it doesn't reveal which emails exist.
+    if (account.role === 'patient' && !account.email_verified_at && verificationRequired()) {
+      return res.status(403).json({
+        error: 'Please confirm your email first. Check your inbox for the link, or send a new one.',
+        code: 'email_unverified',
+      });
     }
 
     const expiresIn = process.env.JWT_EXPIRES_IN || '1h';
@@ -153,4 +184,33 @@ async function resetPassword(req, res, next) {
   }
 }
 
-module.exports = { register, login, logout, forgotPassword, resetPassword };
+// POST /api/auth/verify-email  { token }
+async function verifyEmail(req, res, next) {
+  try {
+    const token = String((req.body || {}).token || '');
+    if (!/^[a-f0-9]{64}$/.test(token) || !(await emailVerificationModel.consume(sha256(token)))) {
+      return res.status(400).json({ error: 'This confirmation link is invalid or has expired' });
+    }
+    res.json({ success: true });
+  } catch (err) {
+    next(err);
+  }
+}
+
+// POST /api/auth/resend-verification  { email }
+// Same answer whether or not the email exists or is already confirmed.
+async function resendVerification(req, res, next) {
+  try {
+    const email = String((req.body || {}).email || '').trim();
+    if (!email) return res.status(400).json({ error: 'email is required' });
+    const account = await accountModel.findByEmail(email);
+    if (account && account.role === 'patient' && account.status === 'active' && !account.email_verified_at) {
+      await sendVerification(account);
+    }
+    res.json({ message: 'If that account still needs confirming, we sent a new link.' });
+  } catch (err) {
+    next(err);
+  }
+}
+
+module.exports = { register, login, logout, forgotPassword, resetPassword, verifyEmail, resendVerification };

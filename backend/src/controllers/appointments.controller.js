@@ -1,4 +1,5 @@
 const appointmentModel = require('../models/appointment.model');
+const visitNoteModel = require('../models/visitNote.model');
 const waitlistService = require('../services/waitlist.service');
 const bookingService = require('../services/booking.service');
 const { generateSlots } = require('../services/slotGenerator.service');
@@ -6,6 +7,10 @@ const { todayInClinic } = require('../config/clinic');
 const { isValidDate } = require('../utils/validate');
 
 const MAX_SEARCH_DAYS = 31;
+const RESCHEDULE_DAYS = 14;
+const MAX_NOTE_LENGTH = 2000;
+const CARE_ROLES = ['physician', 'physician_assistant', 'nurse'];
+const NOT_FOUND = { error: 'Appointment not found' }; // generic on purpose: never says whose it is
 const addDays = (ymd, n) => { const d = new Date(ymd + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
 const optionalId = (v) => (v === undefined || v === null || v === '' ? undefined : parseId(String(v)));
 
@@ -92,9 +97,42 @@ async function bookAppointment(req, res, next) {
   } catch (err) { next(err); }
 }
 
-// TODO: move appointment, free original slot (sprint log #323, #485)
+// Open times to move an appointment to: same provider, same visit type, next
+// RESCHEDULE_DAYS days (sprint log #322, #484). Patients: own appointments only.
+// GET /api/appointments/:id/slots
+async function rescheduleOptions(req, res, next) {
+  try {
+    const { role, id: userId } = req.user;
+    if (role !== 'patient' && role !== 'receptionist') return res.status(403).json({ error: 'Not authorized' });
+    const id = parseId(req.params.id);
+    const appt = id && await appointmentModel.findReschedulable(id, role === 'patient' ? userId : null);
+    if (!appt) return res.status(404).json({ error: 'Appointment not found or can no longer be changed' });
+    const from = todayInClinic();
+    const slots = await generateSlots({
+      appointmentTypeId: appt.appointment_type_id, providerId: appt.provider_id, from, to: addDays(from, RESCHEDULE_DAYS - 1),
+    });
+    res.json({ slots: slots.map((s) => ({ start_at: s.start_at, date: s.date, start_time: s.start_time, end_time: s.end_time })) });
+  } catch (err) { next(err); }
+}
+
+// Move an appointment and free the original slot (sprint log #323, #485).
+// PUT /api/appointments/:id/reschedule  { startAt (ISO) }
 async function rescheduleAppointment(req, res, next) {
-  res.status(501).json({ error: 'Not implemented: rescheduleAppointment' });
+  try {
+    const { role, id: userId } = req.user;
+    if (role !== 'patient' && role !== 'receptionist') return res.status(403).json({ error: 'Not authorized' });
+    const id = parseId(req.params.id);
+    if (!id) return res.status(404).json({ error: 'Appointment not found or can no longer be changed' });
+    const startAt = new Date((req.body || {}).startAt);
+    if (typeof (req.body || {}).startAt !== 'string' || Number.isNaN(startAt.getTime())) {
+      return res.status(400).json({ error: 'Pick a new time' });
+    }
+    const { booked, replaced } = await bookingService.rescheduleAppointment({
+      appointmentId: id, startAt, actor: { role, id: userId },
+    });
+    waitlistService.notifyForFreedSlot(replaced); // the old time is open again
+    res.json({ appointment: booked, replacedAppointmentId: replaced.id });
+  } catch (err) { next(err); }
 }
 
 // Cancel (sprint log #342, #344, #507-508). Patients can cancel only their
@@ -144,27 +182,88 @@ async function undoCheckIn(req, res, next) {
   } catch (err) { next(err); }
 }
 
-// TODO: set completed/no-show/cancelled (sprint log #96, #438)
+// Completed / no-show / cancelled (sprint log #92-97, #436-439).
+// Any care-team member (the provider, a supervising Physician, a supporting
+// Nurse) can set it. Rules:
+//  - completed / no_show: only once the visit has started; can be corrected
+//    between the two; a checked-in patient can't be a no-show.
+//  - cancelled: only a booked visit that hasn't started. The slot goes to the waitlist.
+// Cancelled visits stay out of no-show math (#343, #97) because status is 'cancelled'.
+// PUT /api/appointments/:id/status  { status }
+const SETTABLE = ['completed', 'no_show', 'cancelled'];
 async function updateStatus(req, res, next) {
-  res.status(501).json({ error: 'Not implemented: updateStatus' });
+  try {
+    if (!CARE_ROLES.includes(req.user.role)) return res.status(403).json({ error: 'Not authorized' });
+    const status = (req.body || {}).status;
+    if (!SETTABLE.includes(status)) return res.status(400).json({ error: 'status must be completed, no_show, or cancelled' });
+    const id = parseId(req.params.id);
+    const appt = id && await appointmentModel.findForCareTeam(id, req.user.id);
+    if (!appt) return res.status(404).json(NOT_FOUND);
+
+    if (appt.status === status) return res.json({ id: appt.id, status });
+    if (appt.status === 'cancelled') return res.status(409).json({ error: 'This appointment was cancelled and can’t be changed' });
+    if (status === 'cancelled') {
+      if (appt.status !== 'booked' || appt.has_started) {
+        return res.status(409).json({ error: 'Only upcoming booked appointments can be cancelled' });
+      }
+    } else {
+      if (!appt.has_started) return res.status(409).json({ error: 'You can mark this once the appointment time has started' });
+      if (status === 'no_show' && appt.checked_in_at) {
+        return res.status(409).json({ error: 'The patient was checked in, so this can’t be a no-show' });
+      }
+    }
+
+    const updated = await appointmentModel.updateStatus(id, { fromStatus: appt.status, toStatus: status });
+    if (!updated) return res.status(409).json({ error: 'Someone else just changed this appointment. Refresh and try again.' });
+    if (status === 'cancelled') waitlistService.notifyForFreedSlot(updated);
+    res.json({ id: updated.id, status: updated.status });
+  } catch (err) { next(err); }
 }
 
-// TODO: mark PA-led visit as signed off by supervising Physician
-// (sprint log #276, #443)
+// Supervising Physician signs off a completed PA-led visit (sprint log #273-277, #440-444).
+// PUT /api/appointments/:id/sign-off
 async function signOff(req, res, next) {
-  res.status(501).json({ error: 'Not implemented: signOff' });
+  try {
+    if (req.user.role !== 'physician') return res.status(403).json({ error: 'Only a supervising Physician can sign off' });
+    const id = parseId(req.params.id);
+    const appt = id && await appointmentModel.findForCareTeam(id, req.user.id);
+    if (!appt) return res.status(404).json(NOT_FOUND);
+    if (!appt.requires_sign_off) return res.status(409).json({ error: 'This visit doesn’t need a sign-off' });
+    if (appt.signed_off_at) return res.status(409).json({ error: 'This visit is already signed off' });
+    if (appt.status !== 'completed') return res.status(409).json({ error: 'Mark the visit completed before signing off' });
+
+    const signed = await appointmentModel.signOff(id, req.user.id);
+    if (!signed) return res.status(403).json({ error: 'Only the PA’s supervising Physician can sign off' });
+    res.json({ id: signed.id, signed_off_at: signed.signed_off_at });
+  } catch (err) { next(err); }
 }
 
-// TODO: save note linked to appointment/author/timestamp, RBAC-gated
-// (sprint log #216-217)
+// Visit notes (sprint log #213-218). Care-team staff only; patients are
+// blocked at the route and never see notes.
+// POST /api/appointments/:id/notes  { note }
 async function addVisitNote(req, res, next) {
-  res.status(501).json({ error: 'Not implemented: addVisitNote' });
+  try {
+    if (!CARE_ROLES.includes(req.user.role)) return res.status(403).json({ error: 'Not authorized' });
+    const note = String((req.body || {}).note || '').trim();
+    if (!note) return res.status(400).json({ error: 'Write a note first' });
+    if (note.length > MAX_NOTE_LENGTH) return res.status(400).json({ error: `Notes can be up to ${MAX_NOTE_LENGTH} characters` });
+    const id = parseId(req.params.id);
+    const appt = id && await appointmentModel.findForCareTeam(id, req.user.id);
+    if (!appt) return res.status(404).json(NOT_FOUND);
+    if (appt.status === 'cancelled') return res.status(409).json({ error: 'Notes can’t be added to a cancelled appointment' });
+    res.status(201).json({ note: await visitNoteModel.add(id, { authorId: req.user.id, note }) });
+  } catch (err) { next(err); }
 }
 
-// TODO: fetch notes for an appointment, never visible to patients
-// (sprint log #217-218)
+// GET /api/appointments/:id/notes
 async function getVisitNotes(req, res, next) {
-  res.status(501).json({ error: 'Not implemented: getVisitNotes' });
+  try {
+    if (!CARE_ROLES.includes(req.user.role)) return res.status(403).json({ error: 'Not authorized' });
+    const id = parseId(req.params.id);
+    const appt = id && await appointmentModel.findForCareTeam(id, req.user.id);
+    if (!appt) return res.status(404).json(NOT_FOUND);
+    res.json({ notes: await visitNoteModel.findByAppointment(id) });
+  } catch (err) { next(err); }
 }
 
 module.exports = {
@@ -172,6 +271,7 @@ module.exports = {
   searchOpenSlots,
   getMyAppointments,
   bookAppointment,
+  rescheduleOptions,
   rescheduleAppointment,
   cancelAppointment,
   checkIn,

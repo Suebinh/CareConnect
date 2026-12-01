@@ -27,6 +27,7 @@
     <a href="../index.html" class="cc-logo"><svg class="h-7 w-9" viewBox="0 0 48 40" fill="none" aria-hidden="true"><path d="M2 20 H12 L16 14 L20 20 H24 L30 6 L36 34 L40 20 H46" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>CareConnect</a>
     <div class="flex items-center gap-2">
       <a id="front-desk" href="receptionist-checkin.html" class="cc-btn-ghost" hidden>Front desk</a>
+      <a id="staff-link" href="staff-accounts.html" class="cc-btn-ghost" hidden>Staff accounts</a>
       <a href="profile.html" class="cc-btn-ghost">My profile</a>
       <button id="logout" class="cc-btn-ghost">Log out</button>
     </div>
@@ -79,6 +80,18 @@
             </table>
           </div>
         </section>
+
+        <!-- Weekly survey summary (Process Manager, sprint log #387-390) -->
+        <section id="survey" class="glass rounded-[28px] p-6 sm:p-8" aria-labelledby="survey-heading" hidden>
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 id="survey-heading" class="text-lg font-medium">Weekly survey summary</h2>
+              <p class="mt-1 text-sm text-snow/80">Last week’s patient and staff satisfaction averages are emailed to Process Managers every Monday.</p>
+            </div>
+            <button id="survey-run" type="button" class="cc-btn-ghost">Send last week’s now</button>
+          </div>
+          <p id="survey-msg" role="status" class="mt-4 min-h-[1.25rem] text-sm text-snow/80"></p>
+        </section>
       </div>
 
       <!-- Preview -->
@@ -100,6 +113,20 @@
 
       $('logout').addEventListener('click', logout);
       $('front-desk').hidden = sessionStorage.getItem('role') !== 'receptionist';
+      const isManager = sessionStorage.getItem('role') === 'process_manager';
+      $('staff-link').hidden = !isManager;
+      $('survey').hidden = !isManager;
+      $('survey-run').addEventListener('click', async () => {
+        $('survey-run').disabled = true;
+        $('survey-msg').textContent = 'Sending…';
+        try {
+          const { result } = await apiFetch('/settings/survey-summary/run', { method: 'POST' });
+          $('survey-msg').textContent = result.status === 'failed'
+            ? 'The summary couldn’t be sent. Check the email settings.'
+            : 'Sent to ' + result.sent + ' Process Manager' + (result.sent === 1 ? '' : 's') + ': patients ' + (result.rows[0].responses ? result.rows[0].avg_score.toFixed(2) : 'no responses') + ', staff ' + (result.rows[1].responses ? result.rows[1].avg_score.toFixed(2) : 'no responses') + ' out of 5.';
+        } catch (err) { $('survey-msg').textContent = err.message; }
+        $('survey-run').disabled = false;
+      });
       const showError = (msg) => { $('error').textContent = msg; $('error').hidden = !msg; };
 
       function renderSwitch(s) {

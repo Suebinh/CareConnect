@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>CareConnect | My availability</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="../js/theme.js"></script>
+  <link rel="stylesheet" href="../css/theme.css">
+  <script src="../js/api.js"></script>
+  <style>
+    .day { display: grid; grid-template-columns: 7.5rem 1fr; gap: 1rem; align-items: start; padding: 1rem .25rem; border-top: 1px solid rgba(252, 255, 255, .14); }
+    .day:first-child { border-top: 0; }
+    .time-row { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+    .time { width: 8.25rem; padding: .5rem .75rem; }
+    .icon-btn { border-radius: 999px; padding: .35rem .7rem; font-size: .8rem; font-weight: 600; color: var(--white); background: transparent; border: 1px solid rgba(252, 255, 255, .3); cursor: pointer; }
+    .icon-btn:hover { background: rgba(252, 255, 255, .14); }
+    .sup { font-size: .78rem; color: rgba(252, 255, 255, .72); }
+    .shared { display: inline-block; border-radius: 999px; padding: .1rem .55rem; font-size: .72rem; font-weight: 700; background: var(--white); color: var(--navy); }
+    @media (max-width: 640px) { .day { grid-template-columns: 1fr; gap: .5rem; } }
+  </style>
+</head>
+<body class="cc-page">
+  <header class="mx-auto flex max-w-5xl items-center justify-between gap-3 px-5 pt-6 sm:px-8 sm:pt-8">
+    <a href="../index.html" class="cc-logo"><svg class="h-7 w-9" viewBox="0 0 48 40" fill="none" aria-hidden="true"><path d="M2 20 H12 L16 14 L20 20 H24 L30 6 L36 34 L40 20 H46" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>CareConnect</a>
+    <div class="flex items-center gap-2">
+      <a href="nurse-schedule.html" class="cc-btn-ghost">Schedule</a>
+      <a href="profile.html" class="cc-btn-ghost">My profile</a>
+      <button id="logout" class="cc-btn-ghost">Log out</button>
+    </div>
+  </header>
+
+  <main id="main" class="mx-auto max-w-5xl px-5 py-12 sm:px-8 sm:py-16">
+    <h1 class="text-5xl font-light tracking-[-0.02em]">My availability</h1>
+    <p class="mt-3 max-w-2xl text-snow/80">Patients can book you during these hours. Changes show up in booking search right away.</p>
+    <p id="error" role="alert" hidden class="cc-alert cc-alert-error mt-6"></p>
+
+    <!-- Weekly hours (sprint log #71-75, #415-420) -->
+    <section class="glass mt-8 rounded-[24px] p-5 sm:p-7" aria-labelledby="weekly-title">
+      <div class="flex flex-wrap items-start justify-between gap-4">
+        <div>
+          <h2 id="weekly-title" class="text-xl font-light">Weekly hours</h2>
+          <p id="sup-note" class="mt-1 text-sm text-snow/75" hidden>Your supervising physician’s hours are shown under each day. <span class="shared">Shared</span> marks your collaborative hours.</p>
+        </div>
+        <button id="save-hours" class="cc-btn py-2.5">Save weekly hours</button>
+      </div>
+      <p id="hours-msg" role="status" hidden class="cc-alert mt-4"></p>
+      <div id="days" class="mt-4"></div>
+    </section>
+
+    <div class="mt-4 grid gap-4 lg:grid-cols-2">
+      <!-- Block time off (sprint log #269-272) -->
+      <section class="glass rounded-[24px] p-5 sm:p-7" aria-labelledby="block-title">
+        <h2 id="block-title" class="text-xl font-light">Time off</h2>
+        <p class="mt-1 text-sm text-snow/75">Vacations, sick days, and meetings. Patients can’t book during these times.</p>
+        <form id="block-form" class="mt-5 space-y-4" novalidate>
+          <p id="block-msg" role="status" hidden class="cc-alert"></p>
+          <div class="grid grid-cols-2 gap-3">
+            <div><label for="b-start-date" class="cc-label">From</label><input id="b-start-date" type="date" class="cc-field"></div>
+            <div><label for="b-start-time" class="cc-label">Time</label><input id="b-start-time" type="time" value="09:00" class="cc-field"></div>
+            <div><label for="b-end-date" class="cc-label">Until</label><input id="b-end-date" type="date" class="cc-field"></div>
+            <div><label for="b-end-time" class="cc-label">Time</label><input id="b-end-time" type="time" value="17:00" class="cc-field"></div>
+          </div>
+          <div><label for="b-reason" class="cc-label">Reason (staff only)</label><input id="b-reason" type="text" maxlength="200" placeholder="Vacation" class="cc-field"></div>
+          <button type="submit" class="cc-btn w-full">Block this time</button>
+        </form>
+        <h3 class="mt-6 text-sm font-semibold">Upcoming time off</h3>
+        <ul id="blocks" class="mt-2 divide-y divide-snow/15"></ul>
+      </section>
+
+      <!-- Appointment lengths (sprint log #117-121) -->
+      <section class="glass rounded-[24px] p-5 sm:p-7" aria-labelledby="len-title">
+        <h2 id="len-title" class="text-xl font-light">Appointment lengths</h2>
+        <p class="mt-1 text-sm text-snow/75">How long each visit type takes with you. Booked slots use this length.</p>
+        <form id="len-form" class="mt-5 space-y-3" novalidate>
+          <p id="len-msg" role="status" hidden class="cc-alert"></p>
+          <div id="lengths" class="space-y-3"></div>
+          <button type="submit" class="cc-btn w-full">Save lengths</button>
+        </form>
+      </section>
+    </div>
+  </main>
+
+  <script>
+    if (requireLogin(['physician', 'physician_assistant'])) {
+      const $ = (id) => document.getElementById(id);
+      const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+      const ORDER = [1, 2, 3, 4, 5, 6, 0]; // Monday first
+      const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+      const to12h = (t) => { const [h, m] = t.split(':').map(Number); return (h % 12 || 12) + ':' + String(m).padStart(2, '0') + ' ' + (h < 12 ? 'AM' : 'PM'); };
+      let me = null;
+      let data = null;
+
+      $('logout').addEventListener('click', logout);
+      const say = (id, text, ok) => { const m = $(id); m.textContent = text; m.className = 'cc-alert' + (ok ? '' : ' cc-alert-error') + (id === 'hours-msg' ? ' mt-4' : ''); m.hidden = !text; };
+
+      // ---------- Weekly hours ----------
+      function blockRow(start = '09:00', end = '17:00') {
+        const row = el('div', 'time-row');
+        const s = el('input', 'cc-field time'); s.type = 'time'; s.value = start; s.setAttribute('aria-label', 'Start');
+        const e = el('input', 'cc-field time'); e.type = 'time'; e.value = end; e.setAttribute('aria-label', 'End');
+        const rm = el('button', 'icon-btn', 'Remove'); rm.type = 'button';
+        rm.addEventListener('click', () => row.remove());
+        row.append(s, el('span', 'text-snow/70', 'to'), e, rm);
+        return row;
+      }
+
+      function renderDays() {
+        const wrap = $('days');
+        wrap.innerHTML = '';
+        const shared = data.shared || [];
+        ORDER.forEach((dow) => {
+          const day = el('div', 'day');
+          day.dataset.dow = dow;
+          day.append(el('p', 'pt-2 font-medium', DAYS[dow]));
+          const right = el('div', 'space-y-2');
+          const list = el('div', 'space-y-2 blocks');
+          data.rules.filter((r) => r.day_of_week === dow).forEach((r) => list.append(blockRow(r.start_time, r.end_time)));
+          const add = el('button', 'icon-btn', list.children.length ? '+ Add hours' : '+ Add hours (closed)');
+          add.type = 'button';
+          add.addEventListener('click', () => { list.append(blockRow()); add.textContent = '+ Add hours'; });
+          right.append(list, add);
+          (data.supervisors || []).forEach((sup) => {
+            const hrs = sup.rules.filter((r) => r.day_of_week === dow).map((r) => to12h(r.start_time) + '–' + to12h(r.end_time));
+            right.append(el('p', 'sup', sup.name + ': ' + (hrs.length ? hrs.join(', ') : 'off')));
+          });
+          const sh = shared.filter((s) => s.day_of_week === dow);
+          if (sh.length) {
+            const p = el('p', 'sup');
+            p.append(el('span', 'shared', 'Shared'), document.createTextNode(' ' + sh.map((s) => to12h(s.start_time) + '–' + to12h(s.end_time)).join(', ')));
+            right.append(p);
+          }
+          day.append(right);
+          wrap.append(day);
+        });
+        $('sup-note').hidden = !(data.supervisors && data.supervisors.length);
+      }
+
+      $('save-hours').addEventListener('click', async () => {
+        const rules = [];
+        document.querySelectorAll('#days .day').forEach((day) => {
+          day.querySelectorAll('.time-row').forEach((b) => {
+            const [s, e] = b.querySelectorAll('input');
+            rules.push({ dayOfWeek: Number(day.dataset.dow), startTime: s.value, endTime: e.value });
+          });
+        });
+        $('save-hours').disabled = true;
+        try {
+          const r = await apiFetch('/availability/' + me.id, { method: 'PUT', body: JSON.stringify({ rules }) });
+          data.rules = r.rules;
+          if (r.shared) data.shared = r.shared;
+          renderDays();
+          say('hours-msg', r.warnings.length ? 'Saved. ' + r.warnings.join(' ') : 'Saved. Patients now see your new hours.', !r.warnings.length);
+        } catch (err) { say('hours-msg', err.message, false); }
+        $('save-hours').disabled = false;
+      });
+
+      // ---------- Time off ----------
+      const fmt = (iso) => new Date(iso).toLocaleString('en-US', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+      function renderBlocks() {
+        const ul = $('blocks');
+        ul.innerHTML = '';
+        if (!data.blocked.length) { ul.append(el('li', 'py-3 text-sm text-snow/70', 'None scheduled.')); return; }
+        data.blocked.forEach((b) => {
+          const li = el('li', 'flex items-center justify-between gap-3 py-3');
+          const t = el('div');
+          t.append(el('p', 'text-sm font-medium', fmt(b.start_at) + ' – ' + fmt(b.end_at)));
+          if (b.reason) t.append(el('p', 'text-xs text-snow/70', b.reason));
+          const rm = el('button', 'icon-btn', 'Remove'); rm.type = 'button';
+          rm.addEventListener('click', async () => {
+            rm.disabled = true;
+            try {
+              await apiFetch('/availability/' + me.id + '/block/' + b.id, { method: 'DELETE' });
+              data.blocked = data.blocked.filter((x) => x.id !== b.id);
+              renderBlocks();
+            } catch (err) { say('block-msg', err.message, false); rm.disabled = false; }
+          });
+          li.append(t, rm);
+          ul.append(li);
+        });
+      }
+
+      $('block-form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const sd = $('b-start-date').value, ed = $('b-end-date').value || sd;
+        if (!sd) return say('block-msg', 'Pick a start date.', false);
+        const startAt = new Date(sd + 'T' + ($('b-start-time').value || '00:00')).toISOString();
+        const endAt = new Date(ed + 'T' + ($('b-end-time').value || '23:59')).toISOString();
+        try {
+          const r = await apiFetch('/availability/' + me.id + '/block', { method: 'POST', body: JSON.stringify({ startAt, endAt, reason: $('b-reason').value }) });
+          data.blocked.push(r.block);
+          data.blocked.sort((a, b) => a.start_at.localeCompare(b.start_at));
+          renderBlocks();
+          say('block-msg', r.warnings.length ? 'Blocked. ' + r.warnings.join(' ') : 'Blocked. Those times are no longer bookable.', !r.warnings.length);
+          $('b-reason').value = '';
+        } catch (err) { say('block-msg', err.message, false); }
+      });
+
+      // ---------- Appointment lengths ----------
+      function renderLengths() {
+        const box = $('lengths');
+        box.innerHTML = '';
+        data.durations.forEach((d) => {
+          const row = el('div', 'flex items-center justify-between gap-3');
+          const label = el('label', 'text-sm font-medium', d.name);
+          label.htmlFor = 'len-' + d.appointment_type_id;
+          const right = el('div', 'flex items-center gap-2');
+          const input = el('input', 'cc-field time');
+          input.type = 'number'; input.min = 10; input.max = 240; input.step = 5;
+          input.id = 'len-' + d.appointment_type_id;
+          input.dataset.type = d.appointment_type_id;
+          input.value = d.duration_minutes || 30;
+          right.append(input, el('span', 'text-sm text-snow/70', 'min'));
+          row.append(label, right);
+          box.append(row);
+        });
+      }
+      $('len-form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const durations = [...document.querySelectorAll('#lengths input')].map((i) => ({ appointmentTypeId: Number(i.dataset.type), minutes: Number(i.value) }));
+        try {
+          const r = await apiFetch('/availability/' + me.id + '/appointment-types', { method: 'PUT', body: JSON.stringify({ durations }) });
+          data.durations = r.durations;
+          renderLengths();
+          say('len-msg', 'Saved. New bookings use these lengths.', true);
+        } catch (err) { say('len-msg', err.message, false); }
+      });
+
+      (async () => {
+        try {
+          me = (await apiFetch('/accounts/me')).account;
+          data = await apiFetch('/availability/' + me.id);
+          const t = new Date().toLocaleDateString('en-CA');
+          $('b-start-date').value = t;
+          renderDays(); renderBlocks(); renderLengths();
+          if (data.warnings && data.warnings.length) say('hours-msg', data.warnings.join(' '), false);
+        } catch (err) { $('error').textContent = err.message; $('error').hidden = false; }
+      })();
+    }
+  </script>
+</body>
+</html>

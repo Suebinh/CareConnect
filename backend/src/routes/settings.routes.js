@@ -9,4 +9,7 @@ router.put('/reminders', controller.updateReminders);
 router.post('/reminders/run', controller.runRemindersNow);
 router.get('/reminders/preview', controller.previewReminder);
 
+// Weekly survey summary, send now (Process Manager): sprint log #388-390
+router.post('/survey-summary/run', controller.runSurveySummaryNow);
+
 module.exports = router;

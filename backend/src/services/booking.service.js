@@ -1,5 +1,5 @@
 // Books one slot (sprint log #311-312, #314, #478-480), optionally replacing
-// an existing appointment (reschedule, #323, #349).
+// an existing appointment (reschedule, #323, #349, #485).
 //
 // Race safety: inside one transaction we lock the provider's and patient's
 // account rows (FOR UPDATE, in id order so two bookings can't deadlock),
@@ -62,12 +62,23 @@ async function bookSlotWithClient(client, { patientId, providerId, appointmentTy
     throw httpError(409, 'You already have an appointment at that time.');
   }
 
-  const inserted = await client.query(
-    `INSERT INTO appointments (patient_id, provider_id, appointment_type_id, start_at, end_at, booked_by, requires_sign_off)
-     VALUES ($1, $2, $3, $4, $5, $6, $7)
-     RETURNING id`,
-    [patientId, providerId, appointmentTypeId, startAt, endAt, bookedBy, provider.role === 'physician_assistant']
-  );
+  // The appointments_no_provider_overlap rule (migration 008) is the last
+  // line of defense (sprint log #497). A savepoint keeps the transaction
+  // usable if it fires, so the caller gets a friendly 409 instead of a 500.
+  let inserted;
+  await client.query('SAVEPOINT book_insert');
+  try {
+    inserted = await client.query(
+      `INSERT INTO appointments (patient_id, provider_id, appointment_type_id, start_at, end_at, booked_by, requires_sign_off)
+       VALUES ($1, $2, $3, $4, $5, $6, $7)
+       RETURNING id`,
+      [patientId, providerId, appointmentTypeId, startAt, endAt, bookedBy, provider.role === 'physician_assistant']
+    );
+  } catch (err) {
+    await client.query('ROLLBACK TO SAVEPOINT book_insert');
+    if (err.code === '23P01') throw httpError(409, TAKEN);
+    throw err;
+  }
   const booked = {
     id: inserted.rows[0].id, date: slot.date, start_time: slot.start_time, end_time: slot.end_time,
     provider_name: slot.provider_name, start_at: startAt,
@@ -92,20 +103,61 @@ async function bookSlot(args) {
   return result.booked;
 }
 
-// Confirmation email (sprint log #357-358): date, time, location only.
+// Reschedule a booked, future appointment to a new start time with the same
+// provider and visit type (sprint log #322-323, #484-485). Patients can only
+// move their own; Receptionists can move any (phone requests). The old slot is
+// freed in the same transaction, so it's bookable again right away (#324, #486).
+// actor: { role: 'patient' | 'receptionist', id }
+async function rescheduleAppointment({ appointmentId, startAt, actor }) {
+  const client = await db.pool.connect();
+  let result;
+  try {
+    await client.query('BEGIN');
+    const { rows } = await client.query(
+      `SELECT id, patient_id, provider_id, appointment_type_id FROM appointments
+       WHERE id = $1 AND status = 'booked' AND start_at > now()
+         AND ($2::int IS NULL OR patient_id = $2)
+       FOR UPDATE`,
+      [appointmentId, actor.role === 'patient' ? actor.id : null]
+    );
+    // Same message whether it doesn't exist, isn't theirs, or already passed (no PHI leak).
+    if (!rows[0]) throw httpError(404, 'Appointment not found or can no longer be changed');
+    const appt = rows[0];
+    result = await bookSlotWithClient(client, {
+      patientId: appt.patient_id, providerId: appt.provider_id, appointmentTypeId: appt.appointment_type_id,
+      startAt, bookedBy: actor.role, replaceAppointmentId: appt.id,
+    });
+    result.patientId = appt.patient_id;
+    await client.query('COMMIT');
+  } catch (err) {
+    await client.query('ROLLBACK').catch(() => {});
+    throw err;
+  } finally {
+    client.release();
+  }
+  sendConfirmation(result.patientId, result.booked);
+  return result;
+}
+
+// Confirmation email (sprint log #357-359): date, time, location only, plus a
+// single-use link to cancel or reschedule (same token system as reminders).
 async function sendConfirmation(patientId, booked) {
   try {
     const { rows } = await db.query('SELECT email FROM accounts WHERE id = $1', [patientId]);
     if (!rows[0]) return;
+    // Required here, not at the top: appointmentLinks.service requires this file.
+    const links = require('./appointmentLinks.service');
+    const token = await links.createToken(booked.id, booked.start_at);
     const d = new Date(booked.start_at);
     await emailService.sendBookingConfirmation(rows[0].email, {
       date: d.toLocaleDateString('en-US', { timeZone: CLINIC_TZ, weekday: 'long', month: 'long', day: 'numeric' }),
       time: d.toLocaleTimeString('en-US', { timeZone: CLINIC_TZ, hour: 'numeric', minute: '2-digit' }),
       location: CLINIC_LOCATION,
+      manageUrl: links.appointmentLinks(token).manage,
     });
   } catch (err) {
     console.error('[booking] confirmation email failed for appointment', booked.id, err.message);
   }
 }
 
-module.exports = { bookSlot, bookSlotWithClient, sendConfirmation };
+module.exports = { bookSlot, bookSlotWithClient, rescheduleAppointment, sendConfirmation };

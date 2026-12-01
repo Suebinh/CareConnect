@@ -26,6 +26,13 @@
     .detail-icon { display: flex; align-items: center; justify-content: center; flex: none; width: 2.75rem; height: 2.75rem; border-radius: 999px; background: rgba(252, 255, 255, .14); border: 1px solid rgba(252, 255, 255, .25); }
     .detail-icon svg { width: 1.15rem; height: 1.15rem; }
 
+    .pick { border-radius: 999px; padding: .45rem .9rem; font-size: .85rem; font-weight: 600; cursor: pointer; font-variant-numeric: tabular-nums;
+      color: var(--white); background: rgba(252, 255, 255, .12); border: 1px solid rgba(252, 255, 255, .25); }
+    .pick:hover { background: rgba(252, 255, 255, .22); }
+    .pick[aria-pressed="true"] { background: var(--white); color: var(--navy); border-color: transparent; }
+    .small-btn { border-radius: 999px; padding: .3rem .75rem; font-size: .75rem; font-weight: 600; color: var(--white); background: transparent; border: 1px solid rgba(252, 255, 255, .3); cursor: pointer; }
+    .small-btn:hover { background: rgba(252, 255, 255, .14); }
+
     /* Entrance: the next-appointment card settles in once */
     .rise { animation: rise .6s cubic-bezier(.22, 1, .36, 1) both; }
     .rise-2 { animation-delay: .08s; }
@@ -52,6 +59,20 @@
       <!-- Patients only: upcoming appointments -->
       <section id="appts" hidden aria-labelledby="next-heading" class="space-y-4">
         <div id="next-card"></div>
+        <p id="appt-msg" role="status" hidden class="cc-alert"></p>
+        <!-- Patient reschedule (sprint log #321-324) -->
+        <div id="move" hidden class="glass rounded-[28px] p-6 sm:p-8" aria-labelledby="move-title">
+          <div class="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <h2 id="move-title" class="text-xl font-light">Pick a new time</h2>
+              <p id="move-sub" class="mt-1 text-sm text-snow/75"></p>
+            </div>
+            <button id="move-close" type="button" class="small-btn">Keep current time</button>
+          </div>
+          <p id="move-status" role="status" class="mt-4 text-sm text-snow/80"></p>
+          <div id="move-slots" class="mt-3 space-y-4"></div>
+          <button id="move-confirm" type="button" class="cc-btn mt-5" hidden></button>
+        </div>
         <div id="later" hidden>
           <h2 class="mb-3 mt-8 text-lg font-light">Later appointments</h2>
           <ul id="later-list" class="glass divide-y divide-snow/15 rounded-[24px] px-2"></ul>
@@ -207,7 +228,7 @@
         add.append(svg(ICONS.cal), document.createTextNode('Add to calendar'));
         add.firstChild.setAttribute('width', '18'); add.firstChild.setAttribute('height', '18');
         add.addEventListener('click', () => downloadIcs(a));
-        actions.append(add, el('p', 'text-sm text-snow/75', 'Need to change it? Call the front desk.'));
+        actions.append(add, ...changeButtons(a, 'cc-btn-ghost py-2.5'));
 
         card.append(top, details, actions);
         return card;
@@ -227,6 +248,9 @@
         );
         const right = el('div', 'text-right');
         right.append(el('p', 'text-sm font-medium', to12h(a.start_time)), el('p', 'text-xs text-snow/65', length(a)));
+        const btns = el('div', 'mt-2 flex justify-end gap-1.5');
+        btns.append(...changeButtons(a, 'small-btn'));
+        right.append(btns);
         li.append(tile, body, right);
         return li;
       }
@@ -237,6 +261,87 @@
         const book = el('a', 'cc-btn mt-6', 'Book a visit'); book.href = 'patient-book.html';
         card.append(h, el('p', 'mt-3 text-2xl font-light', 'Nothing booked right now'), el('p', 'mt-2 text-sm text-snow/80', 'Pick a time online, or call the front desk. It will show up here once it’s scheduled.'), book);
         return card;
+      }
+
+      // ---------- Cancel / reschedule (sprint log #321-324, #341-345) ----------
+      function apptMsg(text, ok) {
+        const m = $('appt-msg');
+        m.textContent = text; m.hidden = !text;
+        m.className = 'cc-alert' + (ok ? '' : ' cc-alert-error');
+      }
+      function changeButtons(a, cls) {
+        const move = el('button', cls, 'Reschedule'); move.type = 'button';
+        move.addEventListener('click', () => openMove(a));
+        const cancel = el('button', cls, 'Cancel'); cancel.type = 'button';
+        cancel.addEventListener('click', async () => {
+          const when = dateOf(a).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' }) + ' at ' + to12h(a.start_time);
+          if (!confirm('Cancel your appointment on ' + when + '? The time will be offered to other patients.')) return;
+          cancel.disabled = true;
+          try {
+            await apiFetch('/appointments/' + a.id + '/cancel', { method: 'PUT' });
+            apptMsg('Your ' + when + ' appointment was cancelled.', true);
+            reloadAppointments();
+          } catch (err) { apptMsg(err.message, false); cancel.disabled = false; }
+        });
+        return [move, cancel];
+      }
+
+      let moving = null, chosen = null;
+      async function openMove(a) {
+        moving = a; chosen = null;
+        $('move').hidden = false;
+        $('move-confirm').hidden = true;
+        $('move-sub').textContent = 'Currently ' + dateOf(a).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' }) + ' at ' + to12h(a.start_time) + ' with ' + a.provider_name + '. Times below are with the same provider.';
+        $('move-slots').innerHTML = '';
+        $('move-status').textContent = 'Finding open times…';
+        $('move').scrollIntoView({ behavior: 'smooth', block: 'start' });
+        try {
+          const { slots } = await apiFetch('/appointments/' + a.id + '/slots');
+          $('move-status').textContent = slots.length ? '' : 'No open times in the next 2 weeks. Call the front desk for other options.';
+          const byDay = new Map();
+          slots.forEach((s) => { if (!byDay.has(s.date)) byDay.set(s.date, []); byDay.get(s.date).push(s); });
+          byDay.forEach((list, date) => {
+            const card = el('div');
+            card.append(el('p', 'text-sm font-semibold', new Date(date + 'T12:00:00').toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })));
+            const row = el('div', 'mt-2 flex flex-wrap gap-2');
+            list.forEach((s) => {
+              const b = el('button', 'pick', to12h(s.start_time)); b.type = 'button';
+              b.setAttribute('aria-pressed', 'false');
+              b.addEventListener('click', () => {
+                document.querySelectorAll('#move-slots .pick').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+                chosen = s;
+                $('move-confirm').textContent = 'Move to ' + new Date(s.date + 'T12:00:00').toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' }) + ', ' + to12h(s.start_time);
+                $('move-confirm').hidden = false;
+                $('move-confirm').disabled = false;
+              });
+              row.append(b);
+            });
+            card.append(row);
+            $('move-slots').append(card);
+          });
+        } catch (err) { $('move-status').textContent = err.message; }
+      }
+      $('move-close').addEventListener('click', () => { $('move').hidden = true; moving = null; });
+      $('move-confirm').addEventListener('click', async () => {
+        if (!moving || !chosen) return;
+        $('move-confirm').disabled = true;
+        try {
+          await apiFetch('/appointments/' + moving.id + '/reschedule', { method: 'PUT', body: JSON.stringify({ startAt: chosen.start_at }) });
+          $('move').hidden = true;
+          apptMsg('Done. Your appointment is now ' + new Date(chosen.date + 'T12:00:00').toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' }) + ' at ' + to12h(chosen.start_time) + '. We emailed you a confirmation.', true);
+          moving = null;
+          reloadAppointments();
+        } catch (err) {
+          $('move-status').textContent = err.message;
+          if (/taken/i.test(err.message)) openMove(moving); else $('move-confirm').disabled = false;
+        }
+      });
+
+      function reloadAppointments() {
+        $('next-card').innerHTML = '';
+        $('later-list').innerHTML = '';
+        $('later').hidden = true;
+        showAppointments();
       }
 
       async function showAppointments() {

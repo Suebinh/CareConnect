@@ -13,7 +13,7 @@ const { Pool } = require('pg');
 const { CLINIC_TZ } = require('../src/config/clinic');
 
 const PASSWORD = 'CareDemo2026!';
-const DEMO_LOGINS = ['demo.nurse@example.com', 'demo.data@example.com', 'demo.patient@example.com', 'demo.receptionist@example.com'];
+const DEMO_LOGINS = ['demo.nurse@example.com', 'demo.data@example.com', 'demo.patient@example.com', 'demo.receptionist@example.com', 'demo.manager@example.com'];
 
 // Deterministic random so every run produces the same-looking clinic.
 let seed = 495;
@@ -73,6 +73,7 @@ async function main() {
     const nurseId = await upsertAccount({ email: 'demo.nurse@example.com', role: 'nurse', name: 'Taylor Brooks, RN', phone: '(555) 201-3344', specialty: 'Family Medicine' });
     await upsertAccount({ email: 'demo.data@example.com', role: 'data_analyst', name: 'Morgan Lee', phone: '(555) 201-8810' });
     await upsertAccount({ email: 'demo.receptionist@example.com', role: 'receptionist', name: 'Riley Santos', phone: '(555) 201-4455' });
+    await upsertAccount({ email: 'demo.manager@example.com', role: 'process_manager', name: 'Avery Kim', phone: '(555) 201-7720' });
     const demoPatientId = await upsertAccount({ email: 'demo.patient@example.com', role: 'patient', name: 'Jamie Carter', phone: '(555) 340-1029', dob: '1994-06-12' });
 
     const prov = {};
@@ -141,13 +142,17 @@ async function main() {
           }
           const needsSignOff = p.role === 'physician_assistant';
           const signed = needsSignOff && status === 'completed';
+          // Booked 1-21 days ahead of the visit (never in the future), so the
+          // "booked per week" report has a realistic spread.
+          const leadDays = 1 + Math.floor(rand() * 21);
           await db.query(
             `INSERT INTO appointments (patient_id, provider_id, appointment_type_id, start_at, end_at, status,
-                                       booked_by, requires_sign_off, signed_off_by, signed_off_at)
+                                       booked_by, requires_sign_off, signed_off_by, signed_off_at, created_at)
              VALUES ($1, $2, $3, ($4::timestamp AT TIME ZONE '${CLINIC_TZ}'), ($5::timestamp AT TIME ZONE '${CLINIC_TZ}'),
-                     $6, $7, $8, $9, CASE WHEN $10 THEN ($5::timestamp AT TIME ZONE '${CLINIC_TZ}') + interval '2 hours' END)`,
+                     $6, $7, $8, $9, CASE WHEN $10 THEN ($5::timestamp AT TIME ZONE '${CLINIC_TZ}') + interval '2 hours' END,
+                     LEAST(now(), ($4::timestamp AT TIME ZONE '${CLINIC_TZ}') - make_interval(days => $11)))`,
             [pick(patientIds.slice(1)), p.id, typeIds[type.name], `${date} ${hm(startMin)}`, `${date} ${hm(startMin + type.minutes)}`,
-             status, rand() < 0.6 ? 'patient' : 'receptionist', needsSignOff, signed ? prov.patel.id : null, signed]
+             status, rand() < 0.6 ? 'patient' : 'receptionist', needsSignOff, signed ? prov.patel.id : null, signed, leadDays]
           );
           count++;
         }
@@ -201,6 +206,11 @@ async function clearDemo(db) {
   if ((await db.query(`SELECT to_regclass('appointment_link_tokens') AS t`)).rows[0].t) {
     await db.query(`DELETE FROM appointment_link_tokens WHERE appointment_id IN (SELECT id FROM appointments WHERE provider_id IN (${demo}) OR patient_id IN (${demo}))`);
   }
+  if ((await db.query(`SELECT to_regclass('schedule_events') AS t`)).rows[0].t) {
+    await db.query(`DELETE FROM schedule_events WHERE provider_id IN (${demo}) OR appointment_id IN (SELECT id FROM appointments WHERE patient_id IN (${demo}))`);
+    await db.query(`DELETE FROM email_verification_tokens WHERE account_id IN (${seeded})`, [DEMO_LOGINS]);
+  }
+  await db.query(`DELETE FROM blocked_time WHERE provider_id IN (${demo})`);
   await db.query(`DELETE FROM reminders WHERE appointment_id IN (SELECT id FROM appointments WHERE provider_id IN (${demo}) OR patient_id IN (${demo}))`);
   await db.query(`DELETE FROM waitlist_entries WHERE patient_id IN (${demo}) OR provider_id IN (${demo})`);
   await db.query(`DELETE FROM appointments WHERE provider_id IN (${demo}) OR patient_id IN (${demo})`);
