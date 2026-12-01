@@ -1,0 +1,332 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>CareConnect | Phone bookings</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="../js/theme.js"></script>
+  <link rel="stylesheet" href="../css/theme.css">
+  <script src="../js/api.js"></script>
+  <style>
+    .pick { border-radius: 999px; padding: .45rem .9rem; font-size: .85rem; font-weight: 600; cursor: pointer; font-variant-numeric: tabular-nums;
+      color: var(--white); background: rgba(252, 255, 255, .12); border: 1px solid rgba(252, 255, 255, .25); transition: background-color .2s ease, color .2s ease; }
+    .pick:hover { background: rgba(252, 255, 255, .22); }
+    .pick[aria-pressed="true"] { background: var(--white); color: var(--navy); border-color: transparent; }
+    .result { display: flex; width: 100%; align-items: center; justify-content: space-between; gap: 1rem; padding: .85rem 1rem; border-radius: 16px; text-align: left; }
+    .result:hover, .result:focus-visible { background: rgba(252, 255, 255, .1); outline: none; }
+    .appt { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem; padding: .85rem 0; border-top: 1px solid rgba(252, 255, 255, .14); }
+    .appt:first-child { border-top: 0; }
+    .appt .cc-btn, .appt .cc-btn-ghost { padding: .4rem .9rem; font-size: .8rem; }
+    .bar { position: sticky; bottom: 1rem; z-index: 5; }
+    .bar .glass { background: rgba(6, 42, 61, .9); }
+    .week-nav button:disabled { opacity: .4; cursor: not-allowed; }
+  </style>
+</head>
+<body class="cc-page">
+  <header class="mx-auto flex max-w-6xl items-center justify-between gap-3 px-5 pt-6 sm:px-8 sm:pt-8">
+    <a href="../index.html" class="cc-logo"><svg class="h-7 w-9" viewBox="0 0 48 40" fill="none" aria-hidden="true"><path d="M2 20 H12 L16 14 L20 20 H24 L30 6 L36 34 L40 20 H46" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>CareConnect</a>
+    <div class="flex items-center gap-2">
+      <a href="receptionist-checkin.html" class="cc-btn-ghost">Front desk</a>
+      <a href="reminder-settings.html" class="cc-btn-ghost">Reminders</a>
+      <button id="logout" class="cc-btn-ghost">Log out</button>
+    </div>
+  </header>
+
+  <!-- Sprint log #477-490, #509-512: phone bookings, reschedules, cancellations, patient lookup. -->
+  <main id="main" class="mx-auto max-w-6xl px-5 py-12 sm:px-8 sm:py-16">
+    <h1 class="text-5xl font-light tracking-[-0.02em]">Phone bookings</h1>
+    <p class="mt-3 max-w-2xl text-snow/80">Find the caller, then book, move, or cancel a visit for them. They get the same confirmation email as an online booking.</p>
+    <p id="error" role="alert" hidden class="cc-alert cc-alert-error mt-6"></p>
+    <p id="notice" role="status" hidden class="cc-alert mt-6"></p>
+
+    <div class="mt-8 grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)]">
+      <!-- 1. Find patient -->
+      <section aria-labelledby="find-title">
+        <div class="glass rounded-[24px] p-5 sm:p-6">
+          <h2 id="find-title" class="text-xl font-light">1. Find the patient</h2>
+          <form id="search-form" class="mt-4 flex gap-2" role="search">
+            <label for="q" class="sr-only">Name, phone, or email</label>
+            <input id="q" type="search" autocomplete="off" placeholder="Name, phone, or email" class="cc-field flex-1">
+            <button class="cc-btn py-2.5">Search</button>
+          </form>
+          <p id="search-msg" role="status" class="mt-3 text-sm text-snow/80"></p>
+          <div id="results" class="mt-2 space-y-1"></div>
+          <button id="new-patient" type="button" class="cc-btn-ghost mt-4 w-full">New patient? Add them</button>
+
+          <!-- Quick-add (sprint log #510-511) -->
+          <form id="add-form" hidden novalidate class="mt-5 space-y-4 border-t border-snow/15 pt-5">
+            <h3 class="font-semibold">New patient</h3>
+            <p id="add-msg" role="alert" hidden class="cc-alert cc-alert-error"></p>
+            <div><label for="a-name" class="cc-label">Full name</label><input id="a-name" type="text" class="cc-field"></div>
+            <div><label for="a-phone" class="cc-label">Phone</label><input id="a-phone" type="tel" placeholder="(555) 123-4567" class="cc-field"></div>
+            <div><label for="a-email" class="cc-label">Email (for confirmations and reminders)</label><input id="a-email" type="email" class="cc-field"></div>
+            <div><label for="a-dob" class="cc-label">Date of birth</label><input id="a-dob" type="text" inputmode="numeric" placeholder="MM/DD/YYYY" class="cc-field"></div>
+            <button type="submit" class="cc-btn w-full">Add patient</button>
+          </form>
+        </div>
+      </section>
+
+      <!-- 2. Patient + booking -->
+      <section aria-labelledby="patient-title">
+        <div id="empty" class="glass rounded-[24px] p-6 text-snow/80">Search for a patient to see their appointments and book for them.</div>
+
+        <div id="patient" hidden class="space-y-4">
+          <div class="glass rounded-[24px] p-5 sm:p-6">
+            <div class="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <h2 id="patient-title" class="text-2xl font-light"></h2>
+                <p id="patient-sub" class="mt-1 text-sm text-snow/75"></p>
+              </div>
+              <button id="clear-patient" type="button" class="cc-btn-ghost py-2 text-sm">Different patient</button>
+            </div>
+            <h3 class="mt-5 text-sm font-semibold">Upcoming</h3>
+            <div id="upcoming" class="mt-1"></div>
+            <details class="mt-4">
+              <summary class="cursor-pointer text-sm font-semibold">Past and cancelled visits</summary>
+              <div id="past" class="mt-1"></div>
+            </details>
+          </div>
+
+          <div class="glass rounded-[24px] p-5 sm:p-6">
+            <div class="flex flex-wrap items-start justify-between gap-3">
+              <h2 id="book-title" class="text-xl font-light">2. Book a visit</h2>
+              <button id="stop-move" type="button" class="cc-btn-ghost py-2 text-sm" hidden>Book a new visit instead</button>
+            </div>
+            <div id="book-filters" class="mt-4 grid gap-3 sm:grid-cols-2">
+              <div><label for="type" class="cc-label">Visit type</label><select id="type" class="cc-field"><option value="">Choose…</option></select></div>
+              <div><label for="provider" class="cc-label">Provider</label><select id="provider" class="cc-field"><option value="">Any provider</option></select></div>
+            </div>
+            <div class="week-nav mt-4 flex items-center justify-between gap-3">
+              <button id="prev" type="button" class="cc-btn-ghost py-2 text-sm">Earlier</button>
+              <p id="range" class="text-sm font-semibold"></p>
+              <button id="next" type="button" class="cc-btn-ghost py-2 text-sm">Later</button>
+            </div>
+            <p id="slot-msg" role="status" class="mt-4 text-sm text-snow/80"></p>
+            <div id="slots" class="mt-3 space-y-4"></div>
+          </div>
+
+          <div id="bar" class="bar" hidden>
+            <div class="glass flex flex-wrap items-center justify-between gap-3 rounded-[20px] px-5 py-3">
+              <p id="bar-text" class="text-sm"></p>
+              <button id="confirm" type="button" class="cc-btn py-2.5"></button>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <script>
+    if (requireLogin(['receptionist'])) {
+      const $ = (id) => document.getElementById(id);
+      const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+      const to12h = (t) => { const [h, m] = t.split(':').map(Number); return (h % 12 || 12) + ':' + String(m).padStart(2, '0') + ' ' + (h < 12 ? 'AM' : 'PM'); };
+      const longDay = (d) => new Date(d + 'T12:00:00').toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
+      const shortDay = (d) => new Date(d + 'T12:00:00').toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+      const addDays = (ymd, n) => { const d = new Date(ymd + 'T12:00:00'); d.setDate(d.getDate() + n); return d.toLocaleDateString('en-CA'); };
+      const today = new Date().toLocaleDateString('en-CA');
+      const STATUS = { booked: 'Booked', completed: 'Completed', no_show: 'No-show', cancelled: 'Cancelled' };
+      const state = { patient: null, week: 0, selected: null, moving: null };
+
+      $('logout').addEventListener('click', logout);
+      const showError = (t) => { $('error').textContent = t; $('error').hidden = !t; };
+      const notice = (t) => { $('notice').textContent = t; $('notice').hidden = !t; };
+
+      // ---------- Search (sprint log #488-489) ----------
+      $('search-form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const q = $('q').value.trim();
+        $('results').innerHTML = '';
+        if (q.length < 2) { $('search-msg').textContent = 'Type at least 2 characters.'; return; }
+        $('search-msg').textContent = 'Searching…';
+        try {
+          const { patients } = await apiFetch('/patients?q=' + encodeURIComponent(q));
+          $('search-msg').textContent = patients.length ? patients.length + ' match' + (patients.length === 1 ? '' : 'es') : 'No patients found. Check the spelling, or add them as a new patient.';
+          patients.forEach((p) => {
+            const b = el('button', 'result');
+            b.type = 'button';
+            const left = el('div');
+            left.append(el('p', 'font-medium', p.name), el('p', 'text-xs text-snow/70', [p.phone, p.email].filter(Boolean).join(' · ')));
+            b.append(left, el('span', 'text-xs text-snow/70', p.date_of_birth ? 'DOB ' + new Date(p.date_of_birth + 'T12:00:00').toLocaleDateString('en-US') : ''));
+            b.addEventListener('click', () => openPatient(p.id));
+            $('results').append(b);
+          });
+        } catch (err) { $('search-msg').textContent = err.message; }
+      });
+
+      // ---------- Quick-add (sprint log #510-512) ----------
+      $('new-patient').addEventListener('click', () => { $('add-form').hidden = !$('add-form').hidden; if (!$('add-form').hidden) $('a-name').focus(); });
+      $('a-dob').addEventListener('input', (e) => {
+        const d = e.target.value.replace(/\D/g, '').slice(0, 8);
+        e.target.value = [d.slice(0, 2), d.slice(2, 4), d.slice(4)].filter(Boolean).join('/');
+      });
+      $('add-form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const m = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec($('a-dob').value.trim());
+        $('add-msg').hidden = true;
+        try {
+          const { patient } = await apiFetch('/patients', { method: 'POST', body: JSON.stringify({
+            name: $('a-name').value.trim(), phone: $('a-phone').value.trim(), email: $('a-email').value.trim(),
+            dateOfBirth: m ? m[3] + '-' + m[1] + '-' + m[2] : ''
+          }) });
+          $('add-form').reset();
+          $('add-form').hidden = true;
+          notice(patient.name + ' was added. Reminders go to ' + patient.email + '.');
+          openPatient(patient.id);
+        } catch (err) { $('add-msg').textContent = err.message; $('add-msg').hidden = false; }
+      });
+
+      // ---------- Patient ----------
+      async function openPatient(id) {
+        showError('');
+        try {
+          const data = await apiFetch('/patients/' + id);
+          state.patient = data.patient;
+          $('empty').hidden = true;
+          $('patient').hidden = false;
+          $('patient-title').textContent = data.patient.name;
+          $('patient-sub').textContent = [data.patient.phone, data.patient.email, data.patient.date_of_birth ? 'DOB ' + new Date(data.patient.date_of_birth + 'T12:00:00').toLocaleDateString('en-US') : ''].filter(Boolean).join(' · ');
+          renderAppts($('upcoming'), data.upcoming, true);
+          renderAppts($('past'), data.past, false);
+          stopMoving();
+        } catch (err) { showError(err.message); }
+      }
+      $('clear-patient').addEventListener('click', () => { state.patient = null; $('patient').hidden = true; $('empty').hidden = false; $('q').focus(); });
+
+      function renderAppts(box, list, actionable) {
+        box.innerHTML = '';
+        if (!list.length) { box.append(el('p', 'py-2 text-sm text-snow/70', actionable ? 'Nothing booked.' : 'No past visits.')); return; }
+        list.forEach((a) => {
+          const row = el('div', 'appt');
+          const left = el('div');
+          left.append(el('p', 'text-sm font-medium', shortDay(a.date) + ', ' + to12h(a.start_time)),
+            el('p', 'text-xs text-snow/70', a.appointment_type + ' with ' + a.provider_name + (actionable ? '' : ' · ' + (STATUS[a.status] || a.status))));
+          row.append(left);
+          if (actionable) {
+            const btns = el('div', 'flex gap-2');
+            const move = el('button', 'cc-btn-ghost', 'Reschedule'); move.type = 'button';
+            move.addEventListener('click', () => startMoving(a));
+            const cancel = el('button', 'cc-btn-ghost', 'Cancel'); cancel.type = 'button';
+            cancel.addEventListener('click', async () => {
+              if (!confirm('Cancel ' + state.patient.name + '’s ' + shortDay(a.date) + ' ' + to12h(a.start_time) + ' visit?')) return;
+              cancel.disabled = true;
+              try {
+                await apiFetch('/appointments/' + a.id + '/cancel', { method: 'PUT' });
+                notice('Cancelled. The time is open again, and waitlisted patients were told.');
+                openPatient(state.patient.id);
+              } catch (err) { showError(err.message); cancel.disabled = false; }
+            });
+            btns.append(move, cancel);
+            row.append(btns);
+          }
+          box.append(row);
+        });
+      }
+
+      // ---------- Slots: new booking or reschedule (#478-480, #483-485) ----------
+      function startMoving(a) {
+        state.moving = a;
+        $('book-title').textContent = '2. Move the ' + shortDay(a.date) + ' ' + to12h(a.start_time) + ' visit';
+        $('book-filters').hidden = true;
+        $('stop-move').hidden = false;
+        document.querySelector('.week-nav').hidden = true;
+        loadSlots();
+        $('book-title').scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+      function stopMoving() {
+        state.moving = null;
+        $('book-title').textContent = '2. Book a visit';
+        $('book-filters').hidden = false;
+        $('stop-move').hidden = true;
+        document.querySelector('.week-nav').hidden = false;
+        loadSlots();
+      }
+      $('stop-move').addEventListener('click', stopMoving);
+      $('type').addEventListener('change', () => { state.week = 0; loadSlots(); });
+      $('provider').addEventListener('change', loadSlots);
+      $('prev').addEventListener('click', () => { if (state.week > 0) { state.week--; loadSlots(); } });
+      $('next').addEventListener('click', () => { if (state.week < 8) { state.week++; loadSlots(); } });
+
+      let seq = 0;
+      async function loadSlots() {
+        const my = ++seq;
+        state.selected = null;
+        $('bar').hidden = true;
+        $('slots').innerHTML = '';
+        const from = addDays(today, state.week * 7), to = addDays(from, 6);
+        $('range').textContent = shortDay(from) + ' – ' + shortDay(to);
+        $('prev').disabled = state.week === 0;
+        $('next').disabled = state.week >= 8;
+        let url;
+        if (state.moving) url = '/appointments/' + state.moving.id + '/slots';
+        else {
+          if (!$('type').value) { $('slot-msg').textContent = 'Choose a visit type to see open times.'; return; }
+          const q = new URLSearchParams({ appointmentTypeId: $('type').value, from, to });
+          if ($('provider').value) q.set('providerId', $('provider').value);
+          url = '/appointments/search?' + q;
+        }
+        $('slot-msg').textContent = 'Finding open times…';
+        try {
+          const { slots } = await apiFetch(url);
+          if (my !== seq) return;
+          $('slot-msg').textContent = slots.length ? slots.length + ' open time' + (slots.length === 1 ? '' : 's') + (state.moving ? ' with the same provider in the next 2 weeks' : '') : 'No open times. Try another week or provider.';
+          const byDay = new Map();
+          slots.forEach((s) => { if (!byDay.has(s.date)) byDay.set(s.date, []); byDay.get(s.date).push(s); });
+          byDay.forEach((list, date) => {
+            const card = el('div');
+            card.append(el('p', 'text-sm font-semibold', longDay(date)));
+            const row = el('div', 'mt-2 flex flex-wrap gap-2');
+            list.forEach((s) => {
+              const b = el('button', 'pick', to12h(s.start_time) + (s.provider_name && !$('provider').value && !state.moving ? ' · ' + s.provider_name.split(',')[0] : ''));
+              b.type = 'button';
+              b.setAttribute('aria-pressed', 'false');
+              b.addEventListener('click', () => {
+                document.querySelectorAll('#slots .pick').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+                state.selected = s;
+                $('bar-text').textContent = longDay(s.date) + ', ' + to12h(s.start_time) + ' – ' + to12h(s.end_time) + (s.provider_name ? ' with ' + s.provider_name : '');
+                $('confirm').textContent = state.moving ? 'Move visit here' : 'Book for ' + state.patient.name.split(' ')[0];
+                $('confirm').disabled = false;
+                $('bar').hidden = false;
+              });
+              row.append(b);
+            });
+            card.append(row);
+            $('slots').append(card);
+          });
+        } catch (err) { if (my === seq) $('slot-msg').textContent = err.message; }
+      }
+
+      $('confirm').addEventListener('click', async () => {
+        const s = state.selected;
+        if (!s) return;
+        $('confirm').disabled = true;
+        showError('');
+        try {
+          if (state.moving) {
+            await apiFetch('/appointments/' + state.moving.id + '/reschedule', { method: 'PUT', body: JSON.stringify({ startAt: s.start_at }) });
+            notice('Moved to ' + longDay(s.date) + ' at ' + to12h(s.start_time) + '. The old time is open again, and a confirmation was emailed.');
+          } else {
+            await apiFetch('/appointments', { method: 'POST', body: JSON.stringify({ patientId: state.patient.id, providerId: s.provider_id, appointmentTypeId: Number($('type').value), startAt: s.start_at }) });
+            notice('Booked ' + longDay(s.date) + ' at ' + to12h(s.start_time) + ' with ' + s.provider_name + '. A confirmation was emailed.');
+          }
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+          openPatient(state.patient.id);
+        } catch (err) {
+          showError(err.message);
+          $('confirm').disabled = false;
+          if (/taken/i.test(err.message)) loadSlots();
+        }
+      });
+
+      apiFetch('/appointments/options').then((o) => {
+        o.appointmentTypes.forEach((t) => $('type').add(new Option(t.name, t.id)));
+        o.providers.forEach((p) => $('provider').add(new Option(p.name + (p.specialty ? ' · ' + p.specialty : ''), p.id)));
+      }).catch((err) => showError(err.message));
+    }
+  </script>
+</body>
+</html>

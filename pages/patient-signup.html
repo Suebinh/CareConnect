@@ -46,7 +46,7 @@
       <div>
         <label for="password" class="cc-label">Password</label>
         <input id="password" type="password" autocomplete="new-password" required class="cc-field">
-        <p class="mt-1.5 text-xs text-snow/70">At least 8 characters.</p>
+        <p class="mt-1.5 text-xs text-snow/70">At least 8 characters, with an uppercase letter, a number, and a symbol.</p>
       </div>
       <div>
         <label for="password2" class="cc-label">Confirm password</label>
@@ -55,6 +55,12 @@
       <button type="submit" class="cc-btn w-full">Create account</button>
       <p class="text-xs text-snow/70">We only store what's needed to schedule your visits, never your medical records.</p>
     </form>
+
+    <div id="check-email" hidden class="glass mt-8 rounded-[28px] p-6 sm:p-8" role="status">
+      <h2 class="text-2xl font-light">Check your email</h2>
+      <p class="mt-2 text-snow/85">We sent a confirmation link to <strong id="check-email-address"></strong>. Open it to finish setting up your account, then log in.</p>
+      <a href="patient-login.html" class="cc-btn mt-6">Go to login</a>
+    </div>
 
     <p class="mt-6 text-sm text-snow/80">Already have an account? <a href="patient-login.html" class="cc-link">Log in</a></p>
     <p class="mt-2 text-sm text-snow/80">Clinic staff? Your account is set up by the clinic. <a href="staff-login.html" class="cc-link">Staff login</a></p>
@@ -97,16 +103,23 @@
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return fail('Enter a valid email address.', 'email');
       if (!dob) return fail('Enter your date of birth as MM/DD/YYYY.', 'dob');
       if (dob > new Date().toISOString().slice(0, 10)) return fail('Date of birth can’t be in the future.', 'dob');
-      if (password.length < 8) return fail('Password must be at least 8 characters.', 'password');
+      if (passwordProblem(password)) return fail(passwordProblem(password), 'password');
       if (password !== $('password2').value) return fail('The two passwords don’t match.', 'password2');
 
       const btn = $('form').querySelector('button[type="submit"]');
       btn.disabled = true;
       try {
-        await apiFetch('/auth/register', {
+        const reg = await apiFetch('/auth/register', {
           method: 'POST',
           body: JSON.stringify({ name, email, dateOfBirth: dob, phone, password })
         });
+        // Email confirmation required (sprint log #289): show "check your inbox".
+        if (reg.verificationRequired) {
+          $('form').hidden = true;
+          $('check-email-address').textContent = email;
+          $('check-email').hidden = false;
+          return;
+        }
         // Log straight in so they land on their portal.
         const data = await apiFetch('/auth/login', { method: 'POST', body: JSON.stringify({ email, password }) });
         sessionStorage.setItem('token', data.token);

@@ -207,6 +207,11 @@
       }
       if (action === 'cancel') return askCancel();
       if (action === 'reschedule') return showReschedule();
+      // From the booking confirmation email (sprint log #359): offer both, do nothing on open.
+      if (action === 'manage') {
+        return showPanel('Need to change this visit?', 'Pick a new time, or cancel if you can’t make it.',
+          [button('Reschedule', 'cc-btn', showReschedule), button('Cancel appointment', 'cc-btn-ghost', askCancel)]);
+      }
       return doConfirm(); // one tap: confirming is safe to do on open
     })();
   </script>
