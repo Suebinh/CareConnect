@@ -37,7 +37,7 @@ async function createToken(appointmentId, expiresAt) {
 
 function appointmentLinks(token) {
   const base = `${siteUrl()}/pages/appointment-link.html?t=${encodeURIComponent(token)}&a=`;
-  return { confirm: base + 'confirm', reschedule: base + 'reschedule', cancel: base + 'cancel', calendar: base + 'calendar' };
+  return { confirm: base + 'confirm', reschedule: base + 'reschedule', cancel: base + 'cancel', calendar: base + 'calendar', manage: base + 'manage' };
 }
 
 function stopSignature(accountId) {

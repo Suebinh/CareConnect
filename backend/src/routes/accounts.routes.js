@@ -14,6 +14,8 @@ router.put('/me/reminders', requireAuth, requireRole('patient'), controller.setR
 
 // Staff account management (Process Manager): sprint log tasks 366-368
 router.get('/', requireAuth, requireRole('process_manager'), controller.listStaff);
+router.post('/', requireAuth, requireRole('process_manager'), controller.createStaff);
 router.put('/:id/status', requireAuth, requireRole('process_manager'), controller.updateStaffStatus);
+router.put('/:id', requireAuth, requireRole('process_manager'), controller.reassignStaff);
 
 module.exports = router;

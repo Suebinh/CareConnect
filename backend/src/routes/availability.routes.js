@@ -12,6 +12,7 @@ router.put('/:providerId', requireAuth, requireRole(...PROVIDER_ROLES), controll
 
 // Block time off (vacations/sick days/meetings): sprint log tasks 270-272
 router.post('/:providerId/block', requireAuth, requireRole(...PROVIDER_ROLES), controller.blockTime);
+router.delete('/:providerId/block/:blockId', requireAuth, requireRole(...PROVIDER_ROLES), controller.unblockTime);
 
 // Appointment-type durations: sprint log tasks 118-121
 router.put('/:providerId/appointment-types', requireAuth, requireRole(...PROVIDER_ROLES), controller.setAppointmentDurations);

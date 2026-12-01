@@ -47,4 +47,13 @@ async function previewReminder(req, res) {
   res.json({ subject, html, text });
 }
 
-module.exports = { getReminders, updateReminders, runRemindersNow, previewReminder };
+// POST /api/settings/survey-summary/run — Process Manager sends last week's
+// survey summary now (sprint log #389-390), instead of waiting for Monday.
+async function runSurveySummaryNow(req, res, next) {
+  try {
+    if (req.user.role !== 'process_manager') return res.status(403).json({ error: 'Not authorized' });
+    res.json({ result: await require('../jobs/surveySummaryJob').runWeeklySurveySummary() });
+  } catch (err) { next(err); }
+}
+
+module.exports = { getReminders, updateReminders, runRemindersNow, previewReminder, runSurveySummaryNow };

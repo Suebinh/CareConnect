@@ -12,6 +12,7 @@ router.use(requireAuth, requireRole('data_analyst'));
 router.get('/appointments-per-week', controller.appointmentsPerWeek);
 router.get('/no-show-rate', controller.noShowRate);
 router.get('/raw-data', controller.rawAppointmentData);
+router.get('/raw-data/options', controller.rawDataOptions);
 router.get('/survey-results', controller.surveyResults);
 router.get('/export', controller.exportReport);
 

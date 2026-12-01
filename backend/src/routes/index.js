@@ -17,5 +17,7 @@ router.use('/reports', require('./reports.routes'));
 // Reminder settings: the front desk (Receptionist) runs them; Process Manager keeps access.
 router.use('/settings', requireAuth, requireRole('receptionist', 'process_manager'), require('./settings.routes'));
 router.use('/waitlist', requireAuth, requireRole('patient'), require('./waitlist.routes'));
+// Front-desk patient lookup + quick-add (sprint log #487-490, #509-512).
+router.use('/patients', requireAuth, requireRole('receptionist'), require('./patients.routes'));
 
 module.exports = router;

@@ -120,8 +120,10 @@ function previewAppointmentReminder(hoursBefore) {
   return reminderEmail({ startAt, links, stopUrl: `${siteUrl()}/pages/stop-reminders.html?u=0&s=preview` });
 }
 
-// Confirmation (sprint log #357-358). Cancel/reschedule links (#359) not built yet.
-async function sendBookingConfirmation(to, { date, time, location }) {
+// Confirmation (sprint log #357-359). Date, time, and location only.
+// `manageUrl` (optional) is the single-use reminder-style link that opens the
+// cancel/reschedule page for this appointment (#359).
+async function sendBookingConfirmation(to, { date, time, location, manageUrl = null }) {
   const { html, text } = renderEmail({
     preheader: `${date} at ${time}`,
     eyebrow: 'Booking confirmed',
@@ -132,10 +134,58 @@ async function sendBookingConfirmation(to, { date, time, location }) {
       { label: 'Time', value: time },
       { label: 'Location', value: location },
     ],
-    cta: { label: 'View my appointments', url: `${siteUrl()}/pages/patient-login.html` },
-    note: 'Need to change it? Log in to CareConnect or call the front desk.',
+    cta: manageUrl
+      ? { label: 'Cancel or reschedule', url: manageUrl }
+      : { label: 'View my appointments', url: `${siteUrl()}/pages/patient-login.html` },
+    note: manageUrl
+      ? `Plans changed? Use the button above, log in to CareConnect, or call the front desk at ${CLINIC_PHONE}.`
+      : 'Need to change it? Log in to CareConnect or call the front desk.',
   });
   return deliver({ to, subject: 'Your CareConnect appointment is booked', html, text });
+}
+
+// Patient sign-up (sprint log #289).
+async function sendEmailVerification(to, verifyLink) {
+  const { html, text } = renderEmail({
+    preheader: 'Confirm your email to finish setting up CareConnect.',
+    eyebrow: 'Account',
+    heading: 'Confirm your email',
+    intro: 'Thanks for signing up for CareConnect. Confirm this is your email address so we can send your appointment confirmations and reminders.',
+    cta: { label: 'Confirm my email', url: verifyLink },
+    note: "This link works once and expires in 24 hours. If you didn't create an account, you can ignore this email.",
+  });
+  return deliver({ to, subject: 'Confirm your CareConnect email', html, text });
+}
+
+// New staff account created by a Process Manager (sprint log #366).
+async function sendStaffInvite(to, { name, setPasswordLink }) {
+  const { html, text } = renderEmail({
+    preheader: 'Set a password to start using CareConnect.',
+    eyebrow: 'Staff account',
+    heading: 'Your CareConnect account is ready',
+    intro: `Hi ${name}, a CareConnect staff account was created for you. Choose a password to sign in.`,
+    cta: { label: 'Set my password', url: setPasswordLink },
+    note: 'This link works once and expires in 7 days. After that, use "Forgot password" on the staff login page.',
+  });
+  return deliver({ to, subject: 'Set up your CareConnect staff account', html, text });
+}
+
+// Weekly survey summary for Process Managers (sprint log #388-389).
+// Aggregates only, never individual answers.
+async function sendSurveySummary(to, { periodLabel, rows }) {
+  const fmt = (r) => (r.responses
+    ? `${r.avg_score.toFixed(2)} / 5 from ${r.responses} response${r.responses === 1 ? '' : 's'}${r.change == null ? '' : ` (${r.change >= 0 ? '+' : ''}${r.change.toFixed(2)} vs. prior week)`}`
+    : 'No responses');
+  const { html, text } = renderEmail({
+    preheader: `Survey results for ${periodLabel}`,
+    eyebrow: 'Weekly summary',
+    heading: 'Satisfaction survey results',
+    intro: `Average scores for ${periodLabel}.`,
+    details: rows.map((r) => ({ label: r.label, value: fmt(r) })),
+    cta: { label: 'Open survey reports', url: `${siteUrl()}/pages/analyst-reports.html` },
+    footer: 'You are receiving this because you are a CareConnect Process Manager.',
+  });
+  return deliver({ to, subject: `CareConnect survey summary: ${periodLabel}`, html, text });
 }
 
 // Waitlist: an earlier slot opened.
@@ -178,6 +228,9 @@ module.exports = {
   previewAppointmentReminder,
   reminderEmail,
   sendBookingConfirmation,
+  sendEmailVerification,
+  sendStaffInvite,
+  sendSurveySummary,
   sendWaitlistOpening,
   sendFailedBatchAlert,
 };

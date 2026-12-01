@@ -15,6 +15,7 @@ router.get('/mine', requireAuth, requireRole('patient'), controller.getMyAppoint
 router.post('/', requireAuth, controller.bookAppointment);
 
 // Reschedule / cancel: sprint log tasks 321-324, 341-345, 482-486, 505-508
+router.get('/:id/slots', requireAuth, controller.rescheduleOptions);
 router.put('/:id/reschedule', requireAuth, controller.rescheduleAppointment);
 router.put('/:id/cancel', requireAuth, controller.cancelAppointment);
 
@@ -28,8 +29,9 @@ router.put('/:id/status', requireAuth, controller.updateStatus);
 // Sign-off for PA-led visits: sprint log tasks 274-277, 441-444
 router.put('/:id/sign-off', requireAuth, controller.signOff);
 
-// Visit notes: sprint log tasks 214-218
-router.post('/:id/notes', requireAuth, controller.addVisitNote);
-router.get('/:id/notes', requireAuth, controller.getVisitNotes);
+// Visit notes: sprint log tasks 214-218. Patients can never reach these (#217-218).
+const CARE_TEAM = ['physician', 'physician_assistant', 'nurse'];
+router.post('/:id/notes', requireAuth, requireRole(...CARE_TEAM), controller.addVisitNote);
+router.get('/:id/notes', requireAuth, requireRole(...CARE_TEAM), controller.getVisitNotes);
 
 module.exports = router;

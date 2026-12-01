@@ -9,5 +9,8 @@ router.post('/login', controller.login);
 router.post('/logout', requireAuth, controller.logout);
 router.post('/forgot-password', controller.forgotPassword);
 router.post('/reset-password', controller.resetPassword);
+// Patient sign-up email verification: sprint log #289
+router.post('/verify-email', controller.verifyEmail);
+router.post('/resend-verification', controller.resendVerification);
 
 module.exports = router;
