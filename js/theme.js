@@ -12,6 +12,13 @@ tailwind.config = {
   } }
 };
 
+// Smooth page scrolling on every page (see js/smooth-scroll.js, next to this file).
+(() => {
+  const s = document.createElement('script');
+  s.src = new URL('smooth-scroll.js', document.currentScript.src).href;
+  document.head.append(s);
+})();
+
 // ---------------------------------------------------------------------------
 // Glass pickers: replace the browser's own <select> menu and date-picker popup
 // (which can't be styled) with glass versions. The original <select>/<input>

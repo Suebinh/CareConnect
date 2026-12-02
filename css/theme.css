@@ -258,3 +258,8 @@ body.cc-page::after {
 .switch:disabled { opacity: .6; cursor: wait; }
 @media (prefers-reduced-motion: reduce) { .switch, .switch::after { transition: none; } }
 
+
+/* Smooth scrolling (js/smooth-scroll.js) */
+html.lenis, html.lenis body { height: auto; }
+.lenis.lenis-smooth { scroll-behavior: auto !important; }
+.lenis.lenis-stopped { overflow: hidden; }

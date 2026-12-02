@@ -6,8 +6,9 @@
   <title>CareConnect | Home</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@300;400;500;600&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@200;300;400;500;600&display=swap" rel="stylesheet">
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="js/smooth-scroll.js" defer></script>
   <script>
     // Home page tokens. The other pages still use the teal brand block.
     tailwind.config = {
@@ -142,6 +143,144 @@
 
     .no-scrollbar { scrollbar-width: none; } .no-scrollbar::-webkit-scrollbar { display: none; }
 
+    /* ================= Below the hero ================= */
+    .frame { border-radius: 1.75rem; }
+    .reveal-line { display: block; overflow: hidden; }
+    .reveal-line > span { display: block; transform: translateY(105%); transition: transform 1.2s var(--ease-out); }
+    .is-in .reveal-line > span { transform: none; }
+    .is-in .reveal-line:nth-child(2) > span { transition-delay: .08s; }
+
+    /* ---------- Flow: smooth scrolling + scroll-linked hand-offs between sections ---------- */
+    html.lenis, html.lenis body { height: auto; }
+    .lenis.lenis-smooth { scroll-behavior: auto !important; }
+    #hero-content { will-change: transform, opacity; }
+    /* ---------- One surface for the whole page ----------
+       .page-bg spans the full page height behind every section. */
+    .page-surface { overflow: clip; }  /* clip, not hidden: keeps the sticky story and roles title working */
+    .page-bg { position: absolute; inset: 0; z-index: -10; overflow: hidden; border-radius: inherit; pointer-events: none;
+      background: linear-gradient(180deg, #0a8cc0 0%, #0593C6 6%, #0a86b8 16%, #0a77a8 34%, #0a6896 52%,
+                                          #0a5a85 66%, #094a70 78%, #073a5a 90%, #052a42 100%); }
+    .page-ribs { position: absolute; inset: 0;
+      background: repeating-linear-gradient(90deg,
+        rgba(252,255,255,.16) 0px, rgba(252,255,255,.05) 2px, rgba(252,255,255,0) 4px,
+        rgba(6,42,61,.10) 7px, rgba(252,255,255,.16) 8px); }
+    /* Keeps the hero headline readable over the pink; a soft round shadow, so it has no edge */
+    .page-legibility { position: absolute; left: -12%; top: 25vh; width: 70%; height: 100vh;
+      background: radial-gradient(closest-side, rgba(6,42,61,.5), rgba(6,42,61,0)); }
+    .blob-glow { background: radial-gradient(closest-side, rgba(90,200,250,.7), rgba(5,147,198,0)); animation: drift-c 32s ease-in-out infinite alternate; }
+    /* Role rows rise in one after another */
+    .role-list > li { opacity: 0; transform: translateY(22px); transition: opacity .8s ease, transform 1.1s var(--ease-out); }
+    .role-list.is-in > li { opacity: 1; transform: none; }
+    .role-list.is-in > li:nth-child(2) { transition-delay: .07s; } .role-list.is-in > li:nth-child(3) { transition-delay: .14s; }
+    .role-list.is-in > li:nth-child(4) { transition-delay: .21s; } .role-list.is-in > li:nth-child(5) { transition-delay: .28s; }
+    .role-list.is-in > li:nth-child(6) { transition-delay: .35s; } .role-list.is-in > li:nth-child(7) { transition-delay: .42s; }
+    .role-panel > div > * { opacity: 0; transform: translateY(8px); filter: blur(4px); transition: opacity .4s ease, transform .6s var(--ease-out), filter .5s ease; }
+    .role[aria-expanded="true"] + .role-panel > div > * { opacity: 1; transform: none; filter: none; transition-delay: .12s; }
+
+    /* ---------- Journey: one appointment, start to finish (pinned scroll story) ---------- */
+    #journey { height: 640vh; }
+    .journey-stage-text { transition: opacity .55s ease, transform .9s var(--ease-out), filter .55s ease; }
+    .journey-stage-text.is-leaving { opacity: 0; transform: translateY(-18px); filter: blur(6px); }
+    .journey-stage-text.is-entering { opacity: 0; transform: translateY(18px); filter: blur(6px); transition: none; }
+
+    /* The clock: times cross-fade with a soft blur and short drift (no clipping box, so no visible edges) */
+    .clock { position: relative; display: block; height: 1.02em; overflow: visible; font-variant-numeric: tabular-nums; }
+    .clock span { position: absolute; left: 0; top: 0; white-space: nowrap; transition: transform 1.1s var(--ease-out), opacity .8s ease, filter .8s ease; }
+    .clock span.is-below { transform: translateY(28%); opacity: 0; filter: blur(14px); }
+    .clock span.is-above { transform: translateY(-28%); opacity: 0; filter: blur(14px); }
+
+    .journey-day { transition: opacity .4s ease; }
+
+    /* Heartbeat progress line */
+    .pulse-track { stroke: rgba(252, 255, 255, .18); }
+    .pulse-progress { stroke: var(--white); filter: drop-shadow(0 0 6px rgba(216, 57, 149, .9)); }
+    .pulse-node { transition: color .3s ease, opacity .3s ease; opacity: .55; }
+    .pulse-node.is-past { opacity: 1; }
+    .pulse-node.is-current { opacity: 1; color: var(--hot-pink); }
+    .pulse-node.is-current .pulse-label { color: var(--white); }
+
+    /* The phone card that acts out each stage */
+    .device { position: relative; aspect-ratio: 9 / 13; width: 100%; max-width: 21rem; border-radius: 2rem; }
+    .device-screen { position: absolute; inset: .6rem; border-radius: 1.55rem; overflow: hidden;
+      background: linear-gradient(160deg, rgba(5, 147, 198, .55), rgba(6, 42, 61, .2) 60%), rgba(6, 42, 61, .55); }
+    .jcard { position: absolute; inset: 0; padding: 1.4rem 1.2rem; display: flex; flex-direction: column;
+      opacity: 0; transform: translateY(24px) scale(.96); filter: blur(8px); transition: opacity .6s ease, transform 1s var(--ease-out), filter .6s ease; pointer-events: none; }
+    .jcard.is-active { opacity: 1; transform: none; filter: none; }
+    .jcard-title { font-size: .8rem; color: rgba(252, 255, 255, .7); }
+    .chip-slot { border-radius: 999px; padding: .45rem .3rem; text-align: center; font-size: .78rem; font-weight: 600;
+      background: rgba(252, 255, 255, .12); border: 1px solid rgba(252, 255, 255, .22); font-variant-numeric: tabular-nums; }
+    .chip-slot.is-taken { opacity: .3; text-decoration: line-through; }
+    .is-active .chip-pick { animation: pick .5s var(--ease-out) .7s forwards; }
+    @keyframes pick { to { background: var(--white); color: var(--navy); border-color: transparent; } }
+    .book-bar { opacity: 0; transform: translateY(12px); }
+    .is-active .book-bar { animation: rise .6s var(--ease-out) 1.1s forwards; }
+    @keyframes rise { to { opacity: 1; transform: none; } }
+
+    .mail-row { opacity: 0; transform: translateY(8px); }
+    .is-active .mail-row { animation: rise .55s var(--ease-out) forwards; }
+    .is-active .mail-row:nth-child(2) { animation-delay: .15s; }
+    .is-active .mail-row:nth-child(3) { animation-delay: .3s; }
+    .is-active .mail-row:nth-child(4) { animation-delay: .45s; }
+    .redact { position: relative; display: inline-block; }
+    .redact::after { content: ""; position: absolute; left: -2px; right: -2px; top: 50%; height: 1.05em; transform: translateY(-50%) scaleX(0);
+      transform-origin: left; border-radius: 4px; background: var(--hot-pink); }
+    .is-active .redact::after { animation: redact .6s var(--ease-out) 1.1s forwards; }
+    @keyframes redact { to { transform: translateY(-50%) scaleX(1); } }
+    .redact-note { opacity: 0; }
+    .is-active .redact-note { animation: rise .5s ease 1.6s forwards; }
+
+    .confirm-btn { position: relative; transition: none; }
+    .is-active .confirm-btn { animation: press .9s var(--ease-out) .6s forwards; }
+    @keyframes press { 30% { transform: scale(.95); } 60%, 100% { transform: none; background: var(--white); color: var(--navy); } }
+    .confirm-label-done, .checkin-done, .signed-done { opacity: 0; }
+    .is-active .confirm-label-todo { animation: out .2s ease .85s forwards; }
+    .is-active .confirm-label-done { animation: rise .4s var(--ease-out) .95s forwards; }
+    .check-path { stroke-dasharray: 24; stroke-dashoffset: 24; }
+    .is-active .check-path { animation: draw .5s var(--ease-out) 1.15s forwards; }
+    @keyframes draw { to { stroke-dashoffset: 0; } }
+    @keyframes out { to { opacity: 0; } }
+
+    .is-active .checkin-todo { animation: out .25s ease .8s forwards; }
+    .is-active .checkin-done { animation: rise .45s var(--ease-out) 1s forwards; }
+
+    .note-text { clip-path: inset(0 100% 0 0); }
+    .is-active .note-text { animation: write 1.8s steps(34, end) .5s forwards; }
+    @keyframes write { to { clip-path: inset(0 0 0 0); } }
+
+    .is-active .signed-todo { animation: out .25s ease 1.5s forwards; }
+    .is-active .signed-done { animation: rise .45s var(--ease-out) 1.7s forwards; }
+    .signature { stroke-dasharray: 420; stroke-dashoffset: 420; }
+    .is-active .signature { animation: draw 1.1s ease-in-out .4s forwards; }
+
+    /* ---------- Roles accordion ---------- */
+    .role-panel { display: grid; grid-template-rows: 0fr; transition: grid-template-rows .55s var(--ease-out); }
+    .role-panel > div { overflow: hidden; }
+    .role[aria-expanded="true"] + .role-panel { grid-template-rows: 1fr; }
+    .role-name { transition: color .3s ease, transform .5s var(--ease-out); }
+    .role:hover .role-name, .role:focus-visible .role-name { transform: translateX(.35rem); }
+    .role .role-name { color: rgba(252, 255, 255, .7); }
+    .role[aria-expanded="true"] .role-name { color: var(--white); }
+    .role-plus { transition: transform .45s var(--ease-out); }
+    .role[aria-expanded="true"] .role-plus { transform: rotate(45deg); }
+
+    /* ---------- Privacy: redaction demo ---------- */
+    .bar { position: relative; display: inline-block; }
+    .bar::after { content: ""; position: absolute; inset: -.1em -.25em; border-radius: 6px; background: var(--navy);
+      transform: scaleX(0); transform-origin: left; transition: transform .55s var(--ease-out); }
+    [data-view="analyst"] .bar::after { transform: scaleX(1); }
+    .rec-field:nth-child(2) .bar::after { transition-delay: .1s; }
+    .rec-field:nth-child(3) .bar::after { transition-delay: .2s; }
+    .rec-field:nth-child(4) .bar::after { transition-delay: .3s; }
+    .view-glider { transition: transform .45s var(--ease-out); }
+    [data-view="analyst"] .view-glider { transform: translateX(100%); }
+    .view-btn { transition: color .3s ease; }
+
+    @media (prefers-reduced-motion: reduce) {
+      .reveal-line > span, .journey-stage-text, .clock span, .jcard, .role-panel, .role-name, .role-plus, .bar::after, .view-glider, .role-list > li, .role-panel > div > * { transition: none !important; }
+      .jcard *, .jcard *::after { animation-duration: .01s !important; animation-delay: 0s !important; }
+      .note-text { animation-timing-function: linear !important; }
+    }
+
     @media (prefers-reduced-motion: reduce) {
       .blob { animation: none; }
       .cta, .menu-panel, .menu-panel > div, .drawer, .menu-chevron, .nav-glider, #menu-scrim { transition: none !important; }
@@ -154,18 +293,33 @@
   <a href="#main" class="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-full focus:bg-snow focus:px-4 focus:py-2 focus:text-navy">Skip to content</a>
 
   <!-- Page frame: the hero sits inside it with rounded corners -->
+  <!-- One continuous surface for the whole page: a single gradient that deepens from sky to navy,
+       glass ribs the full length, and color glows placed at different points down the page. -->
   <div class="p-2 sm:p-3">
-    <section id="hero" class="hero-bg relative isolate flex min-h-[calc(100svh-1rem)] flex-col overflow-hidden rounded-[1.75rem] sm:min-h-[calc(100svh-1.5rem)]">
+   <div id="surface" class="page-surface relative isolate rounded-[1.75rem] text-snow">
+    <div class="page-bg" aria-hidden="true">
+      <!-- Top: the hero's figure -->
+      <div class="blob blob-navy"  style="width:26vw;height:70vh;left:56%;top:-.5%"></div>
+      <div class="blob blob-pink"  style="width:44vw;height:78vh;left:36%;top:.6%"></div>
+      <div class="blob blob-coral" style="width:30vw;height:30vh;left:40%;top:5.2%"></div>
+      <div class="blob blob-white" style="width:26vw;height:46vh;left:45%;top:2%"></div>
+      <!-- Behind the story -->
+      <div class="blob blob-pink"  style="width:36vw;height:70vh;left:50%;top:16%;opacity:.75"></div>
+      <div class="blob blob-glow"  style="width:40vw;height:80vh;left:-10%;top:30%"></div>
+      <div class="blob blob-coral" style="width:26vw;height:40vh;left:62%;top:42%;opacity:.6"></div>
+      <!-- Behind the roles -->
+      <div class="blob blob-pink"  style="width:40vw;height:60vh;left:-4%;top:66%;opacity:.55"></div>
+      <!-- Behind the privacy record -->
+      <div class="blob blob-white" style="width:22vw;height:36vh;left:66%;top:77%;opacity:.35"></div>
+      <!-- The end -->
+      <div class="blob blob-pink"  style="width:34vw;height:60vh;left:44%;top:88%;opacity:.7"></div>
+      <div class="blob blob-white" style="width:18vw;height:30vh;left:52%;top:91%;opacity:.4"></div>
+      <div class="page-ribs"></div>
+      <div class="page-legibility"></div>
+    </div>
+    <section id="hero" class="relative flex min-h-[calc(100svh-1rem)] flex-col sm:min-h-[calc(100svh-1.5rem)]">
 
       <!-- Background layers -->
-      <div class="absolute inset-0 -z-10" aria-hidden="true">
-        <div class="blob blob-navy"></div>
-        <div class="blob blob-pink"></div>
-        <div class="blob blob-coral"></div>
-        <div class="blob blob-white"></div>
-        <div class="fluted"></div>
-        <div class="legibility"></div>
-      </div>
 
       <!-- Dims the hero behind an open menu -->
       <div id="menu-scrim" class="absolute inset-0 z-20 bg-navy/30" aria-hidden="true"></div>
@@ -253,7 +407,7 @@
 
       <!-- ============ Hero content ============ -->
       <main id="main" class="relative z-10 flex flex-1 flex-col px-5 pb-6 sm:px-8 lg:px-12 lg:pb-8">
-        <div class="grid flex-1 gap-8 pt-16 lg:grid-cols-[1fr_20rem] lg:pt-6">
+        <div id="hero-content" class="grid flex-1 gap-8 pt-16 lg:grid-cols-[1fr_20rem] lg:pt-6">
 
           <!-- Headline + description, bottom-left -->
           <div class="flex flex-col justify-end">
@@ -331,7 +485,289 @@
         </div>
       </main>
     </section>
+
+  <!-- ================= Journey: one appointment, start to finish =================
+       A tall section with a pinned frame: scrolling moves the clock forward and acts out each step.
+       The visual part is aria-hidden; the same six steps are listed for screen readers. -->
+  <section id="journey" aria-labelledby="journey-title" class="relative">
+    <h2 id="journey-title" class="sr-only">One appointment, start to finish</h2>
+    <ol class="sr-only">
+      <li>Book: patients pick from open times only. If someone takes the same time a second earlier, it is refused and the times refresh.</li>
+      <li>Remind: the reminder email lists the date, time, and location. The reason for the visit is never included.</li>
+      <li>Change plans: one tap confirms, moves, or cancels. A freed time is offered to patients on the waitlist.</li>
+      <li>Check in: the front desk marks the patient as arrived, and the care team sees it on the schedule.</li>
+      <li>Visit: the provider marks the visit completed and the nurse adds notes that only the care team can read.</li>
+      <li>Sign off: visits led by a physician assistant stay flagged until the supervising physician signs off.</li>
+    </ol>
+
+    <div class="sticky top-0 h-[100svh]" aria-hidden="true">
+      <div id="journey-frame" class="absolute inset-0 flex flex-col overflow-hidden">
+
+        <div class="relative grid flex-1 items-center gap-6 px-5 pt-8 sm:px-8 lg:grid-cols-[minmax(0,1fr)_22rem] lg:gap-16 lg:px-12 lg:pt-12">
+          <!-- Left: clock + current step -->
+          <div class="min-w-0">
+            <p class="text-sm text-snow/70">One appointment, start to finish</p>
+            <p id="journey-day" class="journey-day mt-6 text-lg font-light text-snow/80 lg:mt-10">Sunday</p>
+            <p class="text-[clamp(3.25rem,9vw,8.5rem)] font-extralight leading-none tracking-[-0.04em]"><span id="clock" class="clock"><span>9:40 PM</span></span></p>
+            <div id="journey-text" class="journey-stage-text mt-6 max-w-xl lg:mt-10">
+              <p id="journey-heading" class="text-2xl font-light tracking-tight sm:text-3xl"></p>
+              <p id="journey-body" class="mt-3 max-w-[34rem] text-sm leading-relaxed text-snow/75 sm:text-base"></p>
+            </div>
+          </div>
+
+          <!-- Right: the phone card -->
+          <div class="hidden justify-center sm:flex">
+            <div class="device glass">
+              <div class="device-screen text-snow">
+
+                <!-- 1. Book -->
+                <div class="jcard" data-stage="0">
+                  <p class="jcard-title">Book a visit</p>
+                  <p class="mt-1 text-lg font-light">Follow-up with Dr. Maya Patel</p>
+                  <p class="mt-5 text-xs font-semibold text-snow/80">Tuesday, December 8</p>
+                  <div class="mt-2 grid grid-cols-3 gap-2">
+                    <span class="chip-slot is-taken">9:00</span><span class="chip-slot">9:30</span><span class="chip-slot is-taken">10:00</span>
+                    <span class="chip-slot chip-pick">10:30</span><span class="chip-slot">11:00</span><span class="chip-slot">1:30</span>
+                    <span class="chip-slot">2:00</span><span class="chip-slot is-taken">2:30</span><span class="chip-slot">3:00</span>
+                  </div>
+                  <div class="book-bar mt-auto rounded-2xl bg-snow/10 p-3">
+                    <p class="text-xs text-snow/70">Tue, Dec 8 at 10:30 AM</p>
+                    <p class="mt-2 rounded-full bg-snow py-2 text-center text-sm font-semibold text-navy">Book this time</p>
+                  </div>
+                </div>
+
+                <!-- 2. Remind -->
+                <div class="jcard" data-stage="1">
+                  <p class="jcard-title">Inbox</p>
+                  <div class="mt-3 rounded-2xl bg-snow p-4 text-navy">
+                    <p class="mail-row text-xs text-navy/60">CareConnect</p>
+                    <p class="mail-row mt-1 text-sm font-semibold leading-snug">Your appointment is tomorrow</p>
+                    <div class="mail-row mt-3 space-y-1.5 text-xs">
+                      <p><span class="inline-block w-16 text-navy/55">Date</span>Tue, Dec 8</p>
+                      <p><span class="inline-block w-16 text-navy/55">Time</span>10:30 AM</p>
+                      <p><span class="inline-block w-16 text-navy/55">Location</span>Suite 200</p>
+                      <p><span class="inline-block w-16 text-navy/55">Reason</span><span class="redact">Follow-up, knee pain</span></p>
+                    </div>
+                    <p class="mail-row redact-note mt-3 text-[11px] font-semibold text-pink">The reason is never sent.</p>
+                  </div>
+                </div>
+
+                <!-- 3. Change plans -->
+                <div class="jcard" data-stage="2">
+                  <p class="jcard-title">From the reminder email</p>
+                  <p class="mt-1 text-lg font-light">Tue, Dec 8 at 10:30 AM</p>
+                  <div class="mt-6 space-y-2.5">
+                    <p class="confirm-btn flex items-center justify-center gap-2 rounded-full bg-snow/15 py-2.5 text-sm font-semibold">
+                      <span class="confirm-label-todo">Confirm I'll be there</span>
+                      <span class="confirm-label-done absolute inset-0 flex items-center justify-center gap-2">
+                        <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path class="check-path" d="m5 12.5 4.5 4.5L19 7.5"/></svg>Confirmed
+                      </span>
+                    </p>
+                    <p class="rounded-full border border-snow/25 py-2.5 text-center text-sm font-semibold">Reschedule</p>
+                    <p class="rounded-full border border-snow/25 py-2.5 text-center text-sm font-semibold">Cancel</p>
+                  </div>
+                  <p class="mt-auto text-xs leading-relaxed text-snow/65">The link works once. A cancelled time goes to the waitlist.</p>
+                </div>
+
+                <!-- 4. Check in -->
+                <div class="jcard" data-stage="3">
+                  <p class="jcard-title">Front desk</p>
+                  <p class="mt-1 text-lg font-light">Today, 8 patients</p>
+                  <div class="mt-5 space-y-2 text-sm">
+                    <div class="flex items-center justify-between rounded-2xl bg-snow/10 px-3 py-2.5 opacity-60"><span>9:30 Marcus H.</span><span class="text-xs">Arrived 9:22</span></div>
+                    <div class="relative flex items-center justify-between rounded-2xl bg-snow/15 px-3 py-2.5 ring-1 ring-snow/40"><span>10:30 Jamie C.</span>
+                      <span class="relative h-7 w-28">
+                        <span class="checkin-todo absolute inset-0 flex items-center justify-center rounded-full bg-snow text-xs font-semibold text-navy">Check in</span>
+                        <span class="checkin-done absolute inset-0 flex items-center justify-center rounded-full bg-pink text-xs font-semibold">Arrived 10:24</span>
+                      </span>
+                    </div>
+                    <div class="flex items-center justify-between rounded-2xl bg-snow/10 px-3 py-2.5"><span>11:00 Priya S.</span><span class="text-xs text-snow/60">Confirmed</span></div>
+                  </div>
+                </div>
+
+                <!-- 5. Visit + notes -->
+                <div class="jcard" data-stage="4">
+                  <p class="jcard-title">Visit notes</p>
+                  <p class="mt-1 text-lg font-light">Jamie C., 10:30 AM</p>
+                  <div class="mt-5 rounded-2xl bg-snow/10 p-4">
+                    <p class="note-text text-sm leading-relaxed">BP 118/76. Less pain on stairs. Recheck in six weeks.</p>
+                    <p class="mt-3 text-[11px] text-snow/60">Taylor Brooks, RN</p>
+                  </div>
+                  <p class="mt-auto flex items-center gap-2 text-xs text-snow/70">
+                    <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>
+                    Care team only. Patients never see notes.
+                  </p>
+                </div>
+
+                <!-- 6. Sign off -->
+                <div class="jcard" data-stage="5">
+                  <p class="jcard-title">Supervision</p>
+                  <p class="mt-1 text-lg font-light">Visit with Jordan Reyes, PA-C</p>
+                  <div class="relative mt-5 h-8">
+                    <span class="signed-todo absolute left-0 top-0 rounded-full bg-pink px-3 py-1.5 text-xs font-semibold">Needs sign-off</span>
+                    <span class="signed-done absolute left-0 top-0 rounded-full bg-snow px-3 py-1.5 text-xs font-semibold text-navy">Signed off</span>
+                  </div>
+                  <svg class="mt-8 h-16 w-full" viewBox="0 0 240 60" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                    <path class="signature" d="M8 42c10-22 20-30 24-22s-8 26-2 24 14-30 22-28-6 24 2 22 10-14 16-16 4 12 10 10 8-10 14-8-2 10 6 9 18-12 30-10 20 4 34 0 30-6 44-4"/>
+                  </svg>
+                  <p class="border-t border-snow/30 pt-2 text-xs text-snow/70">Dr. Maya Patel, supervising physician</p>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Heartbeat line: draws as you scroll, one beat per step -->
+        <div class="relative px-3 pb-5 pt-4 sm:px-8 lg:px-12 lg:pb-8">
+          <svg id="pulse" class="h-12 w-full overflow-visible" viewBox="0 0 1200 70" preserveAspectRatio="none" fill="none" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+            <defs><clipPath id="pulse-clip"><rect id="pulse-clip-rect" x="-10" y="-20" width="0" height="120"/></clipPath></defs>
+            <path class="pulse-track" vector-effect="non-scaling-stroke"/>
+            <path class="pulse-progress" vector-effect="non-scaling-stroke" clip-path="url(#pulse-clip)"/>
+          </svg>
+          <ol id="pulse-nodes" class="mt-2 grid grid-cols-6 text-center text-[11px] sm:text-xs">
+            <li class="pulse-node"><span class="pulse-label">Book</span></li>
+            <li class="pulse-node"><span class="pulse-label">Remind</span></li>
+            <li class="pulse-node"><span class="pulse-label">Confirm</span></li>
+            <li class="pulse-node"><span class="pulse-label">Check in</span></li>
+            <li class="pulse-node"><span class="pulse-label">Visit</span></li>
+            <li class="pulse-node"><span class="pulse-label">Sign off</span></li>
+          </ol>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= Roles ================= -->
+  <section id="roles" aria-labelledby="roles-title" class="relative">
+   <div>
+    <div class="mx-auto grid max-w-6xl gap-12 px-5 py-24 sm:px-8 lg:grid-cols-[25rem_minmax(0,1fr)] lg:gap-16 lg:py-36">
+      <div class="lg:sticky lg:top-24 lg:self-start" data-reveal>
+        <h2 id="roles-title" class="text-[clamp(2.5rem,5vw,4rem)] font-light leading-[1] tracking-[-0.03em]">
+          <span class="reveal-line"><span>Seven roles.</span></span>
+          <span class="reveal-line"><span>One calendar.</span></span>
+        </h2>
+        <p class="mt-6 max-w-xs text-sm leading-relaxed text-snow/80">Everyone signs in to the same schedule and sees the part of it their job needs. Nothing more.</p>
+      </div>
+
+      <ul class="role-list border-t border-snow/25" data-reveal>
+        <li class="border-b border-snow/25">
+          <button type="button" class="role flex w-full items-center justify-between gap-6 py-6 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-snow" aria-expanded="true" aria-controls="role-1">
+            <span class="role-name text-[clamp(1.75rem,3.4vw,2.75rem)] font-light tracking-[-0.02em]">Patients</span>
+            <svg class="role-plus h-6 w-6 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+          </button>
+          <div id="role-1" class="role-panel"><div><div class="grid gap-4 pb-8 sm:grid-cols-[1fr_auto] sm:items-end">
+            <p class="max-w-lg text-snow/80">Book online at any hour, then move or cancel a visit yourself. If nothing fits, join the waitlist and get an email when an earlier time opens.</p>
+            <a href="pages/patient-login.html" class="cta inline-flex w-fit rounded-full bg-snow px-5 py-2.5 text-sm font-semibold text-navy focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-snow">Open the patient portal</a>
+          </div></div></div>
+        </li>
+        <li class="border-b border-snow/25">
+          <button type="button" class="role flex w-full items-center justify-between gap-6 py-6 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-snow" aria-expanded="false" aria-controls="role-2">
+            <span class="role-name text-[clamp(1.75rem,3.4vw,2.75rem)] font-light tracking-[-0.02em]">Front desk</span>
+            <svg class="role-plus h-6 w-6 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+          </button>
+          <div id="role-2" class="role-panel"><div><p class="max-w-lg pb-8 text-snow/80">Check patients in as they arrive, find a caller by name or phone number, and book, move, or cancel visits over the phone. New patients can be added mid-call.</p></div></div>
+        </li>
+        <li class="border-b border-snow/25">
+          <button type="button" class="role flex w-full items-center justify-between gap-6 py-6 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-snow" aria-expanded="false" aria-controls="role-3">
+            <span class="role-name text-[clamp(1.75rem,3.4vw,2.75rem)] font-light tracking-[-0.02em]">Physicians</span>
+            <svg class="role-plus h-6 w-6 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+          </button>
+          <div id="role-3" class="role-panel"><div><p class="max-w-lg pb-8 text-snow/80">See your day next to the PAs and nurses you supervise. Mark visits completed or missed, and sign off PA-led visits from the same screen.</p></div></div>
+        </li>
+        <li class="border-b border-snow/25">
+          <button type="button" class="role flex w-full items-center justify-between gap-6 py-6 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-snow" aria-expanded="false" aria-controls="role-4">
+            <span class="role-name text-[clamp(1.75rem,3.4vw,2.75rem)] font-light tracking-[-0.02em]">Physician assistants</span>
+            <svg class="role-plus h-6 w-6 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+          </button>
+          <div id="role-4" class="role-panel"><div><p class="max-w-lg pb-8 text-snow/80">Set your own weekly hours and time off, see where they overlap with your supervising physician, and get an alert the moment a visit is booked or cancelled.</p></div></div>
+        </li>
+        <li class="border-b border-snow/25">
+          <button type="button" class="role flex w-full items-center justify-between gap-6 py-6 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-snow" aria-expanded="false" aria-controls="role-5">
+            <span class="role-name text-[clamp(1.75rem,3.4vw,2.75rem)] font-light tracking-[-0.02em]">Nurses</span>
+            <svg class="role-plus h-6 w-6 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+          </button>
+          <div id="role-5" class="role-panel"><div><p class="max-w-lg pb-8 text-snow/80">Follow every provider you support hour by hour, and add care notes to a visit for the rest of the team.</p></div></div>
+        </li>
+        <li class="border-b border-snow/25">
+          <button type="button" class="role flex w-full items-center justify-between gap-6 py-6 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-snow" aria-expanded="false" aria-controls="role-6">
+            <span class="role-name text-[clamp(1.75rem,3.4vw,2.75rem)] font-light tracking-[-0.02em]">Process managers</span>
+            <svg class="role-plus h-6 w-6 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+          </button>
+          <div id="role-6" class="role-panel"><div><p class="max-w-lg pb-8 text-snow/80">Add and remove staff accounts, choose how far ahead reminders go out, and get patient and staff survey results by email every Monday.</p></div></div>
+        </li>
+        <li class="border-b border-snow/25">
+          <button type="button" class="role flex w-full items-center justify-between gap-6 py-6 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-snow" aria-expanded="false" aria-controls="role-7">
+            <span class="role-name text-[clamp(1.75rem,3.4vw,2.75rem)] font-light tracking-[-0.02em]">Data analysts</span>
+            <svg class="role-plus h-6 w-6 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+          </button>
+          <div id="role-7" class="role-panel"><div><p class="max-w-lg pb-8 text-snow/80">Track bookings week by week, no-show rates by provider, and survey scores. Export any report as a spreadsheet or PDF, with patient details already removed.</p></div></div>
+        </li>
+      </ul>
+    </div>
+   </div>
+  </section>
+
+  <!-- ================= Privacy: what we leave out ================= -->
+  <section id="privacy" aria-labelledby="privacy-title" class="relative">
+    <div class="px-5 py-24 sm:px-8 lg:px-12 lg:py-36">
+      <div class="mx-auto grid max-w-6xl gap-14 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] lg:items-center">
+        <div data-reveal>
+          <h2 id="privacy-title" class="text-[clamp(2.5rem,5vw,4rem)] font-light leading-[1] tracking-[-0.03em]">
+            <span class="reveal-line"><span>What we leave out</span></span>
+            <span class="reveal-line"><span>matters too.</span></span>
+          </h2>
+          <ul class="mt-10 grid gap-x-10 gap-y-7 text-sm sm:grid-cols-2">
+            <li class="border-t border-snow/30 pt-4"><p class="font-semibold">Your visits, no one else's</p><p class="mt-1 text-snow/80">Patients can only open their own appointments, whatever they type in the address bar.</p></li>
+            <li class="border-t border-snow/30 pt-4"><p class="font-semibold">No medical records</p><p class="mt-1 text-snow/80">CareConnect keeps times, providers, and visit types. Nothing clinical beyond care-team notes.</p></li>
+            <li class="border-t border-snow/30 pt-4"><p class="font-semibold">Reports without names</p><p class="mt-1 text-snow/80">Analysts see trends, never who the patients are. Exports are checked the same way.</p></li>
+            <li class="border-t border-snow/30 pt-4"><p class="font-semibold">Sessions that end</p><p class="mt-1 text-snow/80">Thirty quiet minutes, or a log out, and the session stops working on the server.</p></li>
+          </ul>
+        </div>
+
+        <!-- The same appointment, two views. Toggle to see what an analyst gets. -->
+        <div id="record" data-view="desk" class="rounded-[1.75rem] bg-snow p-5 text-navy shadow-[0_40px_80px_-40px_rgba(6,42,61,.45)] sm:p-7">
+          <div class="relative grid grid-cols-2 rounded-full bg-navy/[.06] p-1 text-sm font-semibold" role="group" aria-label="Choose who is looking">
+            <span class="view-glider absolute bottom-1 left-1 top-1 w-[calc(50%-.25rem)] rounded-full bg-navy" aria-hidden="true"></span>
+            <button type="button" class="view-btn relative z-10 rounded-full py-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky" data-view="desk" aria-pressed="true">Front desk sees</button>
+            <button type="button" class="view-btn relative z-10 rounded-full py-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky" data-view="analyst" aria-pressed="false">Analyst sees</button>
+          </div>
+          <dl class="mt-7 divide-y divide-navy/10 text-[15px]">
+            <div class="rec-field flex justify-between gap-6 py-3.5"><dt class="text-navy/55">Patient</dt><dd><span class="bar">Jamie Carter</span></dd></div>
+            <div class="rec-field flex justify-between gap-6 py-3.5"><dt class="text-navy/55">Date of birth</dt><dd><span class="bar">June 12, 1994</span></dd></div>
+            <div class="rec-field flex justify-between gap-6 py-3.5"><dt class="text-navy/55">Phone</dt><dd><span class="bar">(555) 340-1029</span></dd></div>
+            <div class="rec-field flex justify-between gap-6 py-3.5"><dt class="text-navy/55">Email</dt><dd><span class="bar">jamie.c@example.com</span></dd></div>
+            <div class="flex justify-between gap-6 py-3.5"><dt class="text-navy/55">Visit</dt><dd>Follow-up, Tue Dec 8, 10:30 AM</dd></div>
+            <div class="flex justify-between gap-6 py-3.5"><dt class="text-navy/55">Provider</dt><dd>Dr. Maya Patel</dd></div>
+            <div class="flex justify-between gap-6 py-3.5"><dt class="text-navy/55">Status</dt><dd>Completed</dd></div>
+          </dl>
+          <p id="record-caption" class="mt-5 text-sm text-navy/65" aria-live="polite">The front desk needs a name and number to reach the patient.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= Closing ================= -->
+  <section aria-labelledby="close-title" class="relative">
+    <div class="px-5 pb-8 pt-24 sm:px-8 lg:px-12 lg:pt-32">
+      <div class="mx-auto flex max-w-6xl flex-col gap-10 lg:flex-row lg:items-end lg:justify-between" data-reveal>
+        <h2 id="close-title" class="text-[clamp(2.75rem,6.5vw,5.5rem)] font-light leading-[.98] tracking-[-0.03em]">
+          <span class="reveal-line"><span>Your next visit is</span></span>
+          <span class="reveal-line"><span>a few taps away.</span></span>
+        </h2>
+        <div class="flex flex-wrap items-center gap-x-6 gap-y-3">
+          <a href="pages/patient-signup.html" class="cta inline-flex items-center rounded-full bg-snow px-6 py-3 text-sm font-semibold text-navy focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-snow">Create a patient account</a>
+          <a href="pages/staff-login.html" class="cta cta-link inline-flex items-center text-sm font-medium focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-snow">Staff login</a>
+        </div>
+      </div>
+      <footer class="mx-auto mt-24 flex max-w-6xl flex-wrap items-center justify-between gap-4 border-t border-snow/25 pt-6 text-xs text-snow/75">
+        <p>CareConnect is a class project by IS 495 Group 6: Suebin Hur, Samuel Duarte, Brandon Howe, and Nathan Mamaril.</p>
+        <p>Demo data only. Never enter real patient information.</p>
+      </footer>
+    </div>
+  </section>
+   </div>
   </div>
+
 
   <script>
     // Dropdown navigation: click (or hover with a mouse) opens a panel.
@@ -424,6 +860,161 @@
         closeAll();
         if (back) back.focus();
       });
+    })();
+
+    // ================= Journey: scroll drives the clock, the card, and the heartbeat line =================
+    (() => {
+      const section = document.getElementById('journey');
+      const STAGES = [
+        { day: 'Sunday', time: '9:40 PM', heading: 'Book a time that’s actually open.',
+          body: 'Patients only see free slots for the visit type they pick. If someone takes the same time a second earlier, it’s refused and the list refreshes.' },
+        { day: 'Monday', time: '10:30 AM', heading: 'A reminder that keeps the reason private.',
+          body: 'The email lists the date, time, and location. The reason for the visit is never sent, and the clinic chooses how far ahead it goes out.' },
+        { day: 'Monday', time: '10:31 AM', heading: 'Confirm, move, or cancel in one tap.',
+          body: 'Each reminder carries a link that works once. If a patient cancels, waitlisted patients hear about the open time right away.' },
+        { day: 'Tuesday', time: '10:24 AM', heading: 'The front desk marks the arrival.',
+          body: 'One tap checks the patient in, and the care team sees it on their schedule. A checked-in patient can never be marked a no-show.' },
+        { day: 'Tuesday', time: '10:58 AM', heading: 'Notes stay with the care team.',
+          body: 'The provider marks the visit completed and the nurse adds notes. Patients, the front desk, and analysts can’t open them.' },
+        { day: 'Tuesday', time: '4:15 PM', heading: 'Every PA visit gets a physician’s signature.',
+          body: 'Visits led by a physician assistant stay flagged until the supervising physician signs off.' },
+      ];
+      const N = STAGES.length;
+      const $ = (id) => document.getElementById(id);
+      const clock = $('clock');
+      const cards = [...section.querySelectorAll('.jcard')];
+      const nodes = [...document.querySelectorAll('#pulse-nodes .pulse-node')];
+      const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+      // Heartbeat path: flat line with one beat centered under each step label.
+      const W = 1200, BASE = 46;
+      let d = `M0 ${BASE}`;
+      for (let i = 0; i < N; i++) {
+        const cx = (W / N) * (i + 0.5);
+        d += ` L${cx - 30} ${BASE} L${cx - 16} ${BASE - 12} L${cx - 6} ${BASE + 14} L${cx + 6} 6 L${cx + 16} ${BASE + 10} L${cx + 26} ${BASE}`;
+      }
+      d += ` L${W} ${BASE}`;
+      const [track, prog] = document.querySelectorAll('#pulse path');
+      track.setAttribute('d', d);
+      prog.setAttribute('d', d);
+      // Progress is revealed by a clip rectangle in viewBox units, so it stays
+      // accurate at any screen width. The line rests on each beat's peak.
+      const clipRect = document.getElementById('pulse-clip-rect');
+      const beatX = STAGES.map((_, i) => (W / N) * (i + 0.5) + 10);
+
+      let current = -1;
+      function setStage(i) {
+        const s = STAGES[i];
+        const forward = i > current;
+        // Clock: the old time rolls away, the new one rolls in.
+        const old = clock.lastElementChild;
+        const next = document.createElement('span');
+        next.textContent = s.time;
+        if (old && old.textContent !== s.time) {
+          next.className = forward ? 'is-below' : 'is-above';
+          clock.append(next);
+          requestAnimationFrame(() => requestAnimationFrame(() => {
+            next.className = '';
+            old.className = forward ? 'is-above' : 'is-below';
+            setTimeout(() => old.remove(), 750);
+          }));
+        }
+        $('journey-day').textContent = s.day;
+        // Step text: quick fade out, then in.
+        const text = $('journey-text');
+        if (current === -1 || reduce) { $('journey-heading').textContent = s.heading; $('journey-body').textContent = s.body; }
+        else {
+          text.classList.add('is-leaving');
+          setTimeout(() => {
+            $('journey-heading').textContent = s.heading; $('journey-body').textContent = s.body;
+            text.classList.remove('is-leaving'); text.classList.add('is-entering');
+            requestAnimationFrame(() => requestAnimationFrame(() => text.classList.remove('is-entering')));
+          }, 220);
+        }
+        cards.forEach((c, k) => c.classList.toggle('is-active', k === i));
+        nodes.forEach((n, k) => { n.classList.toggle('is-past', k < i); n.classList.toggle('is-current', k === i); });
+        current = i;
+      }
+
+      let ticking = false;
+      function update() {
+        ticking = false;
+        const r = section.getBoundingClientRect();
+        const span = r.height - innerHeight;
+        const p = Math.min(1, Math.max(0, -r.top / span));
+        const f = p * N;                                  // 0..N
+        const i = Math.min(N - 1, Math.floor(f));
+        // Line: rests on beat i during step i, then travels to the next beat in the step's last 45%.
+        const from = beatX[i];
+        const to = i < N - 1 ? beatX[i + 1] : W + 10;
+        const travel = Math.max(0, Math.min(1, (f - i - .55) / .45));
+        clipRect.setAttribute('width', from + 10 + (to - from) * travel);
+        if (i !== current) setStage(i);
+      }
+      addEventListener('scroll', () => { if (!ticking) { ticking = true; requestAnimationFrame(update); } }, { passive: true });
+      addEventListener('resize', update);
+      update();
+    })();
+
+    // ================= Flow: the hero headline drifts away as you scroll =================
+    (() => {
+      const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+      const heroContent = document.getElementById('hero-content');
+      const clamp = (v) => Math.max(0, Math.min(1, v));
+
+      function flow() {
+        const vh = innerHeight;
+        if (!reduce) {
+          // Hero: headline lifts and fades as the story comes up.
+          const h = clamp(scrollY / vh);
+          heroContent.style.transform = `translateY(${-70 * h}px)`;
+          heroContent.style.opacity = String(1 - h * .9);
+        }
+      }
+      let queued = false;
+      addEventListener('scroll', () => { if (!queued) { queued = true; requestAnimationFrame(() => { queued = false; flow(); }); } }, { passive: true });
+      addEventListener('resize', flow);
+      flow();
+    })();
+
+    // ================= Roles: one open at a time =================
+    (() => {
+      const buttons = [...document.querySelectorAll('.role')];
+      buttons.forEach((b) => b.addEventListener('click', () => {
+        const willOpen = b.getAttribute('aria-expanded') !== 'true';
+        buttons.forEach((x) => x.setAttribute('aria-expanded', String(x === b && willOpen)));
+      }));
+    })();
+
+    // ================= Privacy: front desk vs. analyst view =================
+    (() => {
+      const record = document.getElementById('record');
+      const caption = document.getElementById('record-caption');
+      const CAPTIONS = {
+        desk: 'The front desk needs a name and number to reach the patient.',
+        analyst: 'An analyst gets the same visit with everything that identifies the patient removed.',
+      };
+      function show(view) {
+        record.dataset.view = view;
+        record.querySelectorAll('.view-btn').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.view === view)));
+        record.querySelectorAll('.view-btn').forEach((b) => b.classList.toggle('text-snow', b.dataset.view === view));
+        caption.textContent = CAPTIONS[view];
+      }
+      record.querySelectorAll('.view-btn').forEach((b) => b.addEventListener('click', () => show(b.dataset.view)));
+      show('desk');
+      // Play the redaction once, the first time the record scrolls into view.
+      const io = new IntersectionObserver((entries) => {
+        if (entries.some((e) => e.isIntersecting)) { setTimeout(() => show('analyst'), 700); io.disconnect(); }
+      }, { threshold: .6 });
+      io.observe(record);
+    })();
+
+    // ================= Headings rise in line by line when they scroll into view =================
+    (() => {
+      const io = new IntersectionObserver((entries) => entries.forEach((e) => {
+        if (e.isIntersecting) { e.target.classList.add('is-in'); io.unobserve(e.target); }
+      }), { threshold: .35 });
+      document.querySelectorAll('[data-reveal]').forEach((el) => io.observe(el));
     })();
   </script>
 </body>
