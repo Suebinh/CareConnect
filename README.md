@@ -209,7 +209,7 @@ Neither host redeploys by itself yet (Brandon owns both accounts, and the repo l
 - **Backend:** Render dashboard → `careconnect-api` → **Manual Deploy → Deploy latest commit**
 - **Frontend:** from the repo root, on an up-to-date `main`:
   ```bash
-  rm -rf dist && mkdir -p dist && cp -r index.html logo.svg pages js css dist/
+  rm -rf dist && mkdir -p dist && cp -r index.html logo.svg pages js css images dist/
   npx wrangler pages deploy dist --project-name careconnect --branch main
   ```
 
