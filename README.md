@@ -7,7 +7,7 @@ IS 495 Group 6 website for CareConnect
 
 Front-end code for **CareConnect**, an online clinic booking system that lets patients book appointments and receive email reminders, and gives clinic staff tools to manage schedules and reporting.
 
-🩷 **Live site:** https://<owner>.github.io/careconnect-site/
+🩷 **Live site:** https://careconnect-ckc.pages.dev/
 ---
 
 ## 🕊️ Front End vs. Back End 🕊️
